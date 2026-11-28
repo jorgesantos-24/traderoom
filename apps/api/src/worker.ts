@@ -48,15 +48,17 @@ const signalCommon = {
   publicOrigin: env.PUBLIC_ORIGIN,
 };
 // One instance per chat, same bot: the main channel (M5) and the "SALA DE SINAIS M1" group.
+// The M1 room also posts each session's score to the main channel.
+const mainChannel = env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHANNEL_ID ? createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHANNEL_ID }) : null;
 const signalRooms =
-  env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHANNEL_ID
+  env.TELEGRAM_BOT_TOKEN && mainChannel
     ? [
         new TelegramSignals(
-          { pool, telegram: createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHANNEL_ID }), log, metrics },
+          { pool, telegram: mainChannel, log, metrics },
           { ...SIGNAL_DEFAULTS, ...signalCommon, gales: env.TELEGRAM_SIGNAL_GALES },
         ),
         new TelegramSignals(
-          { pool, telegram: createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: M1_ROOM.chatId }), log, metrics },
+          { pool, telegram: createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: M1_ROOM.chatId }), showcase: mainChannel, log, metrics },
           { ...M1_ROOM.options, ...signalCommon },
         ),
       ]

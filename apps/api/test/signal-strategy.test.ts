@@ -13,6 +13,7 @@ import {
   rsi,
   signalText,
   SESSIONS,
+  vipResultText,
   WEEKLY_POSTS,
 } from '../src/worker/signal-strategy.js';
 
@@ -141,28 +142,63 @@ describe('schedule and texts', () => {
 });
 
 describe('channel schedule', () => {
-  it('runs the open sessions at 09, 15 and 21 and only invites to the VIP sessions at 07, 12 and 18', () => {
-    expect(SESSIONS.filter((s) => !s.days).map((s) => s.hour)).toEqual([9, 15, 21]);
+  it('runs the open sessions at 09 and 15 and posts each VIP session photo at its start', () => {
+    expect(SESSIONS.filter((s) => !s.days).map((s) => s.hour)).toEqual([9, 15]);
     const at = (key: string) => {
       const p = WEEKLY_POSTS.find((w) => w.key === key)!;
       return `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`;
     };
-    expect(['vip_07_soon', 'vip_07_now', 'vip_12_soon', 'vip_12_now', 'vip_18_soon', 'vip_18_now'].map(at)).toEqual([
-      '06:45', '07:00', '11:45', '12:00', '17:45', '18:00',
-    ]);
+    const vip = WEEKLY_POSTS.filter((w) => w.key.startsWith('vip_') && !w.days);
+    expect(vip.map((w) => at(w.key))).toEqual(['00:00', '03:00', '06:00', '11:00', '14:00', '17:00', '21:00']);
+    expect(vip.map((w) => w.photoPath)).toEqual(['00', '03', '06', '11', '14', '17', '21'].map((h) => `/telegram/m1-${h}.jpg`));
+    expect(vip[1]!.caption).toContain('SESSÃO DAS 03:00');
+    for (const w of vip) {
+      expect(w.caption).toContain('@JorgeTrader25');
+      expect(w.caption.length).toBeLessThanOrEqual(1024); // Telegram photo caption limit
+    }
     expect(['live_08', 'live_13', 'live_20'].map(at)).toEqual(['07:45', '12:45', '19:45']);
     expect(at('corujao_now')).toBe('22:00');
-    for (const p of WEEKLY_POSTS.filter((w) => w.key.startsWith('vip_') || w.key.startsWith('corujao'))) {
+    for (const p of WEEKLY_POSTS.filter((w) => w.key.startsWith('corujao'))) {
       expect(p.caption).toContain('@JorgeTrader25');
     }
     expect(new Set(WEEKLY_POSTS.map((w) => w.key)).size).toBe(WEEKLY_POSTS.length);
   });
+
+  it('writes the VIP period result: each session, the total (draws left out) and the stop loss', () => {
+    const w = (n: number) => Array.from({ length: n }, () => ({ result: 'win' }));
+    const txt = vipResultText('Madrugada', '2030-01-02', [
+      { hour: 0, rows: [...w(9), { result: 'loss' }], stopped: false },
+      { hour: 3, rows: [...w(8), { result: 'draw' }, { result: 'win' }], stopped: false },
+    ]);
+    expect(txt).toContain('🌙 <b>RESULTADO DA MADRUGADA</b> — 02/01');
+    expect(txt).toContain('Sessão das 00:00: ✅ <b>9 × 1</b> ❌');
+    expect(txt).toContain('Sessão das 03:00: ✅ <b>9 × 0</b> ❌');
+    expect(txt).toContain('PLACAR DA MADRUGADA: 18 × 1');
+    expect(txt).toContain('Assertividade: <b>95%</b>');
+    expect(txt).toContain('@JorgeTrader25');
+    expect(txt).not.toContain('stop loss');
+    expect(txt.length).toBeLessThanOrEqual(1024); // photo caption limit
+    expect(vipResultText('Noite', '2030-01-02', [{ hour: 21, rows: [{ result: 'loss' }, { result: 'loss' }], stopped: true }])).toContain('(stop loss)');
+  });
 });
 
 describe('M1 room', () => {
-  it('runs 10 M1 entries with 2 protections at 07, 12, 18 and 00 on the 1-minute grid, with its own session keys', async () => {
+  it('runs 10 M1 entries with 2 protections every ~3 hours on the 1-minute grid, with its own session keys', async () => {
     const { M1_ROOM, SIGNAL_DEFAULTS } = await import('../src/worker/telegram-signals.js');
-    expect(M1_ROOM.options.sessions.map((s) => s.hour)).toEqual([7, 12, 18, 0]);
+    const hours = M1_ROOM.options.sessions.map((s) => s.hour);
+    expect(hours).toEqual([0, 3, 6, 11, 14, 17, 21]);
+    // Clear of the lives (08, 13, 20) and of the open sessions (09, 15), with an hour for each session.
+    for (const busy of [8, 9, 13, 15, 20]) expect(hours).not.toContain(busy);
+    for (const h of hours) expect(hours).not.toContain(h + 1);
+    expect(new Set(M1_ROOM.options.sessions.map((s) => s.key)).size).toBe(hours.length);
+    // The last session of each period (same name) carries the period's result image, and every image exists.
+    const { existsSync } = await import('node:fs');
+    const pub = (p: string) => new URL(`../../web/public${p}`, import.meta.url);
+    const periods = new Map(M1_ROOM.options.sessions.map((s) => [s.name, s]));
+    expect([...periods.values()].map((s) => s.resultPhoto)).toEqual(['madrugada', 'manha', 'tarde', 'noite'].map((n) => `/telegram/resultado-${n}.jpg`));
+    for (const s of M1_ROOM.options.sessions) {
+      for (const p of [s.reminderPhoto, s.resultPhoto]) if (p) expect(existsSync(pub(p)), p).toBe(true);
+    }
     expect(M1_ROOM.options).toMatchObject({ expirySec: 60, gales: 2, entriesPerSession: 10, gridMs: 60_000, room: 'm1' });
     expect(M1_ROOM.options.weeklyPosts).toEqual([]);
     const channelKeys = new Set(SIGNAL_DEFAULTS.sessions.map((s) => s.key));

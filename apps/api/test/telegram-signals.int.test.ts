@@ -9,7 +9,7 @@ import { loadConfig } from '../src/config.js';
 import { createPool } from '../src/lib/db.js';
 import type { TelegramClient } from '../src/lib/telegram.js';
 import { WEEKLY_POSTS, brtAt } from '../src/worker/signal-strategy.js';
-import { SIGNAL_DEFAULTS, TelegramSignals } from '../src/worker/telegram-signals.js';
+import { M1_ROOM, SIGNAL_DEFAULTS, TelegramSignals } from '../src/worker/telegram-signals.js';
 
 const envFile = fileURLToPath(new URL('../../../.env', import.meta.url));
 if (existsSync(envFile)) process.loadEnvFile(envFile);
@@ -71,9 +71,11 @@ describe('TelegramSignals', () => {
         return id;
       },
     };
+    const scores: string[] = [];
+    const showcase: TelegramClient = { send: async (text) => (scores.push(text), scores.length), sendPhoto: async () => 0, sendSticker: async () => 0 };
     let now = START - 16 * 60_000;
     const signals = new TelegramSignals(
-      { pool, telegram, log: Fastify({ logger: false }).log, metrics: new Registry(), now: () => now },
+      { pool, telegram, showcase, log: Fastify({ logger: false }).log, metrics: new Registry(), now: () => now },
       { ...SIGNAL_DEFAULTS, symbols: [SYMBOL], links: { signupUrl: 'https://x.test/register' }, publicOrigin: 'https://x.test', weeklyPosts: [] },
     );
     for (; now <= START + 90 * 60_000; now += 15_000) await signals.tick();
@@ -99,12 +101,17 @@ describe('TelegramSignals', () => {
     expect(report).toContain('Relatório da Sessão Manhã');
     expect(report).toContain('Wins: <b>4</b>');
     expect(report).toContain('Taxa de acerto: <b>100%</b>');
+    // The score goes to the open channel once (the restart above posted nothing more).
+    expect(scores).toHaveLength(1);
+    expect(scores[0]).toContain('RESULTADO DA MANHÃ');
+    expect(scores[0]).toContain('PLACAR DA MANHÃ: 4 × 0');
+    expect(scores[0]).toContain('@JorgeTrader25');
 
     const { rows } = await pool.query('select result, result_step, message_id from telegram_signals where day = $1 order by seq', [DAY]);
     expect(rows).toEqual(posted.map((m) => ({ result: 'win', result_step: 0, message_id: String(m.id) })));
   });
 
-  it('stops the session at 2 losses: stop message, no more signals, no report', async () => {
+  it('stops the session at 2 losses: stop message and score, no more signals, no report', async () => {
     await clean();
     for (const seq of [1, 2]) {
       await pool.query(
@@ -115,11 +122,13 @@ describe('TelegramSignals', () => {
     }
     await pool.query(`insert into telegram_signal_sessions (day, session, reminded_at, announced_at) values ($1, 'manha', now(), now())`, [DAY]);
     const sent: string[] = [];
+    const scores: string[] = [];
     let now = START + 40 * 60_000;
     const signals = new TelegramSignals(
       {
         pool,
         telegram: { send: async (text) => (sent.push(text), sent.length), sendPhoto: async () => 0, sendSticker: async () => 0 },
+        showcase: { send: async (text) => (scores.push(text), scores.length), sendPhoto: async () => 0, sendSticker: async () => 0 },
         log: Fastify({ logger: false }).log,
         metrics: new Registry(),
         now: () => now,
@@ -130,11 +139,14 @@ describe('TelegramSignals', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain('STOP LOSS ATINGIDO');
     expect(sent[0]).toContain('Loss: <b>2</b>');
+    expect(scores).toHaveLength(1);
+    expect(scores[0]).toContain('PLACAR DA MANHÃ: 0 × 2');
+    expect(scores[0]).toContain('(stop loss)');
     const { rows } = await pool.query('select count(*)::int n from telegram_signals where day = $1', [DAY]);
     expect(rows[0].n).toBe(2);
   });
 
-  it('posts the Corujão photo once at 21:00 on Monday, Wednesday and Thursday', async () => {
+  it('posts the 21:00 VIP photo and the Corujão photo once each at 21:00 on Monday, Wednesday and Thursday', async () => {
     await clean();
     await pool.query('delete from telegram_posts where day = $1', [DAY]);
     const photos: Array<[string, string]> = [];
@@ -150,10 +162,47 @@ describe('TelegramSignals', () => {
       { ...SIGNAL_DEFAULTS, symbols: [SYMBOL], links: { signupUrl: 'https://x.test/register' }, publicOrigin: 'https://x.test/', weeklyPosts: WEEKLY_POSTS },
     );
     for (; now <= brtAt(DAY, 21, 10); now += 15_000) await signals.tick();
-    expect(photos).toHaveLength(1);
-    expect(photos[0]![0]).toBe('https://x.test/telegram/corujao.jpg');
-    expect(photos[0]![1]).toContain('Daqui a <b>1 hora</b>');
-    expect(photos[0]![1]).toContain('@JorgeTrader25');
+    expect(photos.map((p) => p[0])).toEqual(['https://x.test/telegram/m1-21.jpg', 'https://x.test/telegram/corujao.jpg']);
+    expect(photos[0]![1]).toContain('SESSÃO DAS 21:00');
+    expect(photos[1]![1]).toContain('Daqui a <b>1 hora</b>');
+    expect(photos[1]![1]).toContain('@JorgeTrader25');
     await pool.query('delete from telegram_posts where day = $1', [DAY]);
+  });
+
+  it('posts the VIP Madrugada result (00 + 03 together) once, with its image, when the 03:00 session ends', async () => {
+    await clean();
+    const insert = async (session: string, hour: number, results: string[]) => {
+      for (const [i, result] of results.entries()) {
+        await pool.query(
+          `insert into telegram_signals (day, session, seq, asset_id, display, direction, entry_at, expiry_sec, gales, result, result_step, resolved_at)
+           values ($1, $2, $3, $4, 'ZZSIG/USD', 'call', $5, 60, 2, $6, 0, now())`,
+          [DAY, session, i + 1, assetId, new Date(brtAt(DAY, hour, 5 + i * 4)), result],
+        );
+      }
+      await pool.query(`insert into telegram_signal_sessions (day, session, reminded_at, announced_at) values ($1, $2, now(), now())`, [DAY, session]);
+    };
+    await insert('m1_madrugada', 0, [...Array(9).fill('win'), 'loss']);
+    await insert('m1_03', 3, Array(10).fill('win'));
+    const photos: Array<[string, string]> = [];
+    const texts: string[] = [];
+    let now = brtAt(DAY, 3, 50);
+    const signals = new TelegramSignals(
+      {
+        pool,
+        telegram: { send: async () => 1, sendPhoto: async () => 1, sendSticker: async () => 1 },
+        showcase: { send: async (t) => (texts.push(t), 1), sendPhoto: async (url, caption) => (photos.push([url, caption]), 1), sendSticker: async () => 1 },
+        log: Fastify({ logger: false }).log,
+        metrics: new Registry(),
+        now: () => now,
+      },
+      { ...M1_ROOM.options, symbols: [SYMBOL], links: { signupUrl: 'https://x.test/register' }, publicOrigin: 'https://x.test' },
+    );
+    for (; now <= brtAt(DAY, 4, 0); now += 15_000) await signals.tick();
+    expect(texts).toEqual([]);
+    expect(photos).toHaveLength(1);
+    expect(photos[0]![0]).toBe('https://x.test/telegram/resultado-madrugada.jpg');
+    expect(photos[0]![1]).toContain('Sessão das 00:00: ✅ <b>9 × 1</b>');
+    expect(photos[0]![1]).toContain('Sessão das 03:00: ✅ <b>10 × 0</b>');
+    expect(photos[0]![1]).toContain('PLACAR DA MADRUGADA: 19 × 1');
   });
 });

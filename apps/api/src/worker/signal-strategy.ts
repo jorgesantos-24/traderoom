@@ -4,7 +4,8 @@
 import { escapeHtml } from '../lib/telegram.js';
 
 export type Direction = 'call' | 'put';
-export type SessionKey = 'manha' | 'tarde' | 'noite' | 'extra' | 'vip_manha' | 'vip_tarde' | 'vip_noite' | 'm1_manha' | 'm1_tarde' | 'm1_noite' | 'm1_madrugada';
+export type SessionKey = 'manha' | 'tarde' | 'noite' | 'extra' | 'vip_manha' | 'vip_tarde' | 'vip_noite' | 'm1_manha' | 'm1_tarde' | 'm1_noite' | 'm1_madrugada'
+  | 'm1_03' | 'm1_06' | 'm1_11' | 'm1_14' | 'm1_17' | 'm1_21';
 
 // ---------------------------------------------------------------------------------------------
 // Indicators
@@ -127,23 +128,32 @@ export interface Session {
   reminderPhoto?: string;
   days?: readonly string[];
   announcePhoto?: string;
+  /** VIP sessions: image of the period's result in the open channel (sessions with the same name form a period). */
+  resultPhoto?: string;
 }
 
 export const SESSIONS: ReadonlyArray<Session> = [
   { key: 'manha', name: 'Manhã', hour: 9, reminderPhoto: '/telegram/manha.jpg' },
   { key: 'tarde', name: 'Tarde', hour: 15, reminderPhoto: '/telegram/tarde.jpg' },
-  { key: 'noite', name: 'Noite', hour: 21, reminderPhoto: '/telegram/noite.jpg' },
   // Extra night session on 24/11 (the 21:00 one was taken by the 18:00 session of the old schedule).
   { key: 'extra', name: 'Noite', hour: 22, days: ['2026-11-24'], reminderPhoto: '/telegram/noite.jpg', announcePhoto: '/telegram/noite.jpg' },
 ];
 
-/** Sessions of the "SALA DE SINAIS M1" channel (the VIP times). */
+/**
+ * Sessions of the "SALA DE SINAIS M1" channel (the VIP times), about every 3 hours around the clock, clear of
+ * the lives (08, 13, 20) and of the open channel's sessions (09, 15). Each takes 35–55 minutes. The 21:00 one may
+ * run into the Corujão (22:00 Mon/Wed/Thu). The 07/12/18 keys of the old schedule are not reused, so a session
+ * that already ran today never makes a moved one look done.
+ */
 export const M1_SESSIONS: ReadonlyArray<Session> = [
-  { key: 'm1_manha', name: 'Manhã', hour: 7, reminderPhoto: '/telegram/m1-manha.jpg' },
-  { key: 'm1_tarde', name: 'Tarde', hour: 12, reminderPhoto: '/telegram/m1-tarde.jpg' },
-  { key: 'm1_noite', name: 'Noite', hour: 18, reminderPhoto: '/telegram/m1-noite.jpg' },
   // 00:00: its reminder goes out at 23:45 of the day before.
-  { key: 'm1_madrugada', name: 'Madrugada', hour: 0, reminderPhoto: '/telegram/m1-madrugada.jpg' },
+  { key: 'm1_madrugada', name: 'Madrugada', hour: 0, reminderPhoto: '/telegram/m1-00.jpg' },
+  { key: 'm1_03', name: 'Madrugada', hour: 3, reminderPhoto: '/telegram/m1-03.jpg', resultPhoto: '/telegram/resultado-madrugada.jpg' },
+  { key: 'm1_06', name: 'Manhã', hour: 6, reminderPhoto: '/telegram/m1-06.jpg' },
+  { key: 'm1_11', name: 'Manhã', hour: 11, reminderPhoto: '/telegram/m1-11.jpg', resultPhoto: '/telegram/resultado-manha.jpg' },
+  { key: 'm1_14', name: 'Tarde', hour: 14, reminderPhoto: '/telegram/m1-14.jpg' },
+  { key: 'm1_17', name: 'Tarde', hour: 17, reminderPhoto: '/telegram/m1-17.jpg', resultPhoto: '/telegram/resultado-tarde.jpg' },
+  { key: 'm1_21', name: 'Noite', hour: 21, reminderPhoto: '/telegram/m1-21.jpg', resultPhoto: '/telegram/resultado-noite.jpg' },
 ];
 
 export interface ScheduleOptions {
@@ -160,7 +170,7 @@ export interface ScheduleOptions {
 }
 
 /**
- * 4 entries per session on the 5-minute grid: the first at 09:05, each next one at the first 5-minute
+ * 4 entries per session (open channel: 09 and 15, 8 a day) on the 5-minute grid: the first at 09:05, each next one at the first 5-minute
  * mark at least 2 minutes after the previous result (win at 09:10 → 09:15), posted as soon as that
  * result is out.
  */
@@ -231,27 +241,45 @@ export interface WeeklyPost {
 }
 
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
+const CORUJAO_DAYS = [1, 3, 4]; // Monday, Wednesday, Thursday
 const LIVE_REMINDER = ['🔴 Em <b>15 minutos</b> começa a nossa <b>LIVE</b>!', '', 'Fique de olho no canal. 📲'].join('\n');
 const CONTACT = ['Quer fazer parte? 👥', 'Manda mensagem agora para 👉 @JorgeTrader25'];
-const VIP_SOON = ['💎 Em <b>15 minutos</b> começa a <b>Sessão VIP</b> no nosso grupo privado!', '', 'Entradas exclusivas, só para membros VIP. 📊', '', ...CONTACT].join('\n');
-const VIP_NOW = ['🔥 A <b>Sessão VIP</b> começou agora no grupo privado! As entradas já estão saindo por lá. 📊', '', ...CONTACT].join('\n');
 const CORUJAO_NOW = ['🦉 A <b>live do Corujão</b> já começou! Você vai querer perder? 👀🌙', '', ...CONTACT].join('\n');
 
+/** Open channel post at the start of a VIP session (with that session's photo). */
+export function vipStartText(hour: number): string {
+  const hh = `${String(hour).padStart(2, '0')}:00`;
+  return [
+    `🚨 <b>COMEÇOU AGORA: SESSÃO DAS ${hh}</b> 🚨`,
+    '',
+    'A nossa <b>IA VIP</b> já está soltando as entradas no grupo privado. 🤖📈',
+    '',
+    'Vai continuar só de olho enquanto a galera opera com a <b>melhor IA do mercado</b>? 👀',
+    '',
+    'São <b>7 sessões por dia</b>, 24 horas, com resultado real. Daqui a pouco o placar desta sessão sai aqui no canal. 🏆',
+    '',
+    '💎 Quer fazer parte?',
+    'Manda mensagem agora para 👉 @JorgeTrader25',
+  ].join('\n');
+}
+
+// Each VIP session: its photo + invitation in the channel at the start, the period's result when its last session ends (vipResultText).
 export const WEEKLY_POSTS: readonly WeeklyPost[] = [
-  // The VIP sessions (07:00, 12:00, 18:00) run in the private group; the channel only gets the invites.
-  { key: 'vip_07_soon', weekdays: EVERY_DAY, hour: 6, minute: 45, photoPath: null, caption: VIP_SOON },
-  { key: 'vip_07_now', weekdays: EVERY_DAY, hour: 7, minute: 0, photoPath: null, caption: VIP_NOW },
-  { key: 'vip_12_soon', weekdays: EVERY_DAY, hour: 11, minute: 45, photoPath: null, caption: VIP_SOON },
-  { key: 'vip_12_now', weekdays: EVERY_DAY, hour: 12, minute: 0, photoPath: null, caption: VIP_NOW },
-  { key: 'vip_18_soon', weekdays: EVERY_DAY, hour: 17, minute: 45, photoPath: null, caption: VIP_SOON },
-  { key: 'vip_18_now', weekdays: EVERY_DAY, hour: 18, minute: 0, photoPath: null, caption: VIP_NOW },
+  ...M1_SESSIONS.map((s): WeeklyPost => ({
+    key: `vip_${String(s.hour).padStart(2, '0')}_now`,
+    weekdays: EVERY_DAY,
+    hour: s.hour,
+    minute: 0,
+    photoPath: s.reminderPhoto ?? null,
+    caption: vipStartText(s.hour),
+  })),
   // Reminders 15 minutes before the lives at 08:00, 13:00 and 20:00.
   { key: 'live_08', weekdays: EVERY_DAY, hour: 7, minute: 45, photoPath: null, caption: LIVE_REMINDER },
   { key: 'live_13', weekdays: EVERY_DAY, hour: 12, minute: 45, photoPath: null, caption: LIVE_REMINDER },
   { key: 'live_20', weekdays: EVERY_DAY, hour: 19, minute: 45, photoPath: null, caption: LIVE_REMINDER },
   {
     key: 'corujao',
-    weekdays: [1, 3, 4], // Monday, Wednesday, Thursday
+    weekdays: CORUJAO_DAYS,
     hour: 21,
     minute: 0,
     photoPath: '/telegram/corujao.jpg',
@@ -264,7 +292,7 @@ export const WEEKLY_POSTS: readonly WeeklyPost[] = [
       'Manda mensagem agora para 👉 @JorgeTrader25',
     ].join('\n'),
   },
-  { key: 'corujao_now', weekdays: [1, 3, 4], hour: 22, minute: 0, photoPath: null, caption: CORUJAO_NOW },
+  { key: 'corujao_now', weekdays: CORUJAO_DAYS, hour: 22, minute: 0, photoPath: null, caption: CORUJAO_NOW },
   // One-off: launch of the 00:00 VIP session (40 operations a day).
   {
     key: 'vip_madrugada_launch',
@@ -354,6 +382,47 @@ export function stopLossText(sessionName: string, day: string, rows: ReadonlyArr
     `📋 <b>Resumo da Sessão ${sessionName}</b> — ${brtDDMM(day)}`,
   ].join('\n');
   return summary(head, rows, links);
+}
+
+const SESSION_EMOJI: Record<string, string> = { Madrugada: '🌙', Manhã: '☀️', Tarde: '🌤', Noite: '🌆' };
+
+export interface VipPart {
+  hour: number;
+  rows: ReadonlyArray<{ result: string }>;
+  /** Ended early at the stop loss. */
+  stopped: boolean;
+}
+
+/**
+ * Open channel post when the last VIP session of a period ends (Madrugada = 00 + 03, Manhã = 06 + 11…): each
+ * session's score and the period's total (wins × losses; draws and voids left out), and the invitation.
+ */
+export function vipResultText(period: string, day: string, parts: readonly VipPart[]): string {
+  const count = (rows: VipPart['rows'], r: string) => rows.filter((x) => x.result === r).length;
+  const wins = parts.reduce((n, p) => n + count(p.rows, 'win'), 0);
+  const losses = parts.reduce((n, p) => n + count(p.rows, 'loss'), 0);
+  const decided = wins + losses;
+  const lines = [
+    `${SESSION_EMOJI[period] ?? '💎'} <b>RESULTADO DA ${period.toUpperCase()}</b> — ${brtDDMM(day)}`,
+    '',
+    '🤖 Resultado da nossa <b>IA VIP</b> no grupo privado:',
+    '',
+  ];
+  for (const p of parts) {
+    const hh = `${String(p.hour).padStart(2, '0')}:00`;
+    lines.push(`⏰ Sessão das ${hh}: ✅ <b>${count(p.rows, 'win')} × ${count(p.rows, 'loss')}</b> ❌${p.stopped ? ' (stop loss)' : ''}`);
+  }
+  lines.push(
+    '',
+    `🏆 <b>PLACAR DA ${period.toUpperCase()}: ${wins} × ${losses}</b>`,
+    `🎯 Assertividade: <b>${decided ? Math.round((wins / decided) * 100) : 0}%</b>`,
+    '',
+    'Lá dentro são <b>7 sessões por dia</b>, 24 horas, com entradas da IA e resultado real postado. 💸',
+    '',
+    'Quer fazer parte da nossa <b>IA VIP</b>? 💎',
+    'Manda mensagem agora para 👉 @JorgeTrader25',
+  );
+  return lines.join('\n');
 }
 
 function summary(head: string, rows: ReadonlyArray<ReportRow>, links: Links): string {

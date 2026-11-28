@@ -20,6 +20,7 @@ import {
   resultText,
   signalText,
   stopLossText,
+  vipResultText,
   type Direction,
   type Links,
   type ScheduleOptions,
@@ -54,6 +55,8 @@ export interface SignalDeps {
   log: Pick<FastifyBaseLogger, 'info' | 'warn' | 'error'>;
   metrics: Registry;
   now?: () => number;
+  /** Open channel: gets each session's score when it ends (set for the VIP M1 room only). */
+  showcase?: TelegramClient;
 }
 
 /** A snapshot counts as the price at t only if it is at most this old (same rule as settlement). */
@@ -384,6 +387,7 @@ export class TelegramSignals {
     if (!claim.rowCount) return;
     const done = rows.filter((r): r is (typeof rows)[number] & { result: string } => r.result !== null);
     await this.send('stop_loss', stopLossText(name, day, done, losses, this.opts.links));
+    await this.showcase(session, day);
     this.deps.log.info({ day, session, losses }, 'telegram signals: stop loss reached');
   }
 
@@ -399,8 +403,54 @@ export class TelegramSignals {
       [day, session],
     );
     if (!claim.rowCount) return;
-    await this.send('report', reportText(name, day, rows as Array<(typeof rows)[number] & { result: string }>, this.opts.links));
+    const done = rows as Array<(typeof rows)[number] & { result: string }>;
+    await this.send('report', reportText(name, day, done, this.opts.links));
+    await this.showcase(session, day);
   }
+
+  /**
+   * After a session's report or stop-loss claim (so once per session): if it is the last session of its period
+   * (same name, e.g. Madrugada 00 + 03), the period's result goes to the open channel, with its image if set.
+   */
+  private async showcase(session: string, day: string): Promise<void> {
+    const ch = this.deps.showcase;
+    const me = this.opts.sessions.find((s) => s.key === session);
+    if (!ch || !me) return;
+    const period = this.opts.sessions.filter((s) => s.name === me.name && (!s.days || s.days.includes(day))).sort((a, b) => a.hour - b.hour);
+    if (period.at(-1)?.key !== session) return;
+    const { rows } = await this.deps.pool.query<{ session: string; result: string | null; stopped: boolean }>(
+      `select t.session, t.result, (s.stopped_at is not null) as stopped
+         from telegram_signals t left join telegram_signal_sessions s on s.day = t.day and s.session = t.session
+        where t.day = $1 and t.session = any($2::text[])`,
+      [day, period.map((s) => s.key)],
+    );
+    const parts = period
+      .map((s) => {
+        const mine = rows.filter((r) => r.session === s.key);
+        return { hour: s.hour, rows: mine.filter((r): r is typeof r & { result: string } => r.result !== null), stopped: mine.some((r) => r.stopped) };
+      })
+      .filter((p) => p.rows.length > 0);
+    if (parts.length === 0) return;
+    const text = vipResultText(me.name, day, parts);
+    try {
+      if (me.resultPhoto) {
+        try {
+          await ch.sendPhoto(`${this.opts.publicOrigin.replace(/\/$/, '')}${me.resultPhoto}`, text);
+          this.sent.inc({ kind: 'vip_result', room: this.opts.room });
+          return;
+        } catch (err) {
+          this.failed.inc({ kind: 'vip_result_photo', room: this.opts.room });
+          this.deps.log.warn({ err: (err as Error).message }, 'telegram vip result photo failed; sending the text only');
+        }
+      }
+      await ch.send(text);
+      this.sent.inc({ kind: 'vip_result', room: this.opts.room });
+    } catch (err) {
+      this.failed.inc({ kind: 'vip_result', room: this.opts.room });
+      this.deps.log.error({ err: (err as Error).message, room: this.opts.room }, 'telegram vip result failed');
+    }
+  }
+
 }
 
 /** Metric counters are registered once per registry and shared by every chat's instance. */
@@ -424,7 +474,7 @@ export const SIGNAL_DEFAULTS = {
 } as const;
 
 /**
- * "SALA DE SINAIS M1" channel: 07:00, 12:00, 18:00 and 00:00, 10 M1 entries each with up to 2 protections, each
+ * "SALA DE SINAIS M1" channel: 00, 03, 06, 11, 14, 17 and 21 (70 a day), 10 M1 entries each with up to 2 protections, each
  * next entry on the next whole minute at least 2 minutes after the previous result. No weekly posts.
  */
 export const M1_ROOM = {
