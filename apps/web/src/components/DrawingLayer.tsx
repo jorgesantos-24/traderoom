@@ -54,6 +54,7 @@ function durationLabel(ms: number): string {
 /** Canvas over the candles where the trader draws; also handles selection, dragging, ruler and area zoom. */
 export function DrawingLayer({ hostRef, chartRef, seriesRef, candlesRef, stepRef, state }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
   const draftRef = useRef<Drawing | null>(null);
@@ -180,6 +181,8 @@ export function DrawingLayer({ hostRef, chartRef, seriesRef, candlesRef, stepRef
 
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0 || editingRef.current) return;
+      // A tap on the color bar is for the bar, not the start of a drawing or a drag.
+      if (barRef.current?.contains(e.target as Node)) return;
       const m = mapper();
       if (!m) return;
       const pos = local(e);
@@ -719,6 +722,7 @@ export function DrawingLayer({ hostRef, chartRef, seriesRef, candlesRef, stepRef
       )}
       {selected && !state.locked && !state.hidden && (
         <div
+          ref={barRef}
           className="absolute top-2 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-control border border-border bg-field px-1.5 py-1 shadow-xl"
           role="toolbar"
           aria-label="Desenho selecionado"

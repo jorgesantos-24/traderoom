@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { DRAW_COLORS } from '../lib/drawings';
 import { useFavorites } from '../lib/favorites';
 import type { IndicatorRenderer, LegendPane } from '../lib/indicator-series';
-import { INDICATOR_BY_TYPE, INDICATORS, indicatorLabel, type IndicatorConfig, type ParamDef } from '../lib/indicators';
+import { INDICATOR_BY_TYPE, INDICATORS, indicatorLabel, MAX_INDICATORS, type IndicatorConfig, type ParamDef } from '../lib/indicators';
 import type { IndicatorsState } from '../lib/use-indicators';
 import { Dialog } from './Dialog';
 import { SearchField, StarButton } from './PickerControls';
@@ -80,6 +80,11 @@ export function IndicatorsDialog({ open, onClose, state }: { open: boolean; onCl
   return (
     <Dialog open={open} title="Indicadores" onClose={onClose}>
       <SearchField value={q} onChange={setQ} label="Pesquisar indicador" />
+      <p className={cx('-mt-1 text-xs', state.full ? 'text-down' : 'text-muted')} role="status">
+        {state.full
+          ? `Limite de ${MAX_INDICATORS} indicadores neste ativo. Remova um para adicionar outro.`
+          : `${state.list.length} de ${MAX_INDICATORS} indicadores neste ativo`}
+      </p>
       <div className="-mx-2 max-h-[55vh] overflow-y-auto">
         {(['Favoritos', ...CATEGORIES] as const).map((cat) => {
           const items = shown.filter((d) => (cat === 'Favoritos' ? favorites.has(d.type) : d.category === cat));
@@ -96,19 +101,22 @@ export function IndicatorsDialog({ open, onClose, state }: { open: boolean; onCl
                     <StarButton on={favorites.has(d.type)} name={d.name} onToggle={() => favorites.toggle(d.type)} />
                     <button
                       type="button"
-                      disabled={on}
+                      disabled={on || state.full}
                       onClick={() => {
                         state.add(d.type);
                         setAdded(d.type);
                       }}
-                      className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-control px-2 py-2 text-left text-sm hover:bg-field disabled:cursor-default disabled:hover:bg-transparent"
+                      className={cx(
+                        'flex min-w-0 flex-1 items-center justify-between gap-3 rounded-control px-2 py-2 text-left text-sm hover:bg-field disabled:cursor-default disabled:hover:bg-transparent',
+                        state.full && !on && 'opacity-50',
+                      )}
                     >
                       <span>
                         {d.name}
                         <span className="ml-2 text-xs text-muted">{d.pane === 'main' ? 'no gráfico' : 'painel próprio'}</span>
                       </span>
                       <span className={cx('text-xs font-semibold', added === d.type || on ? 'text-up' : 'text-muted')}>
-                        {added === d.type ? 'Adicionado ✓' : on ? 'No gráfico ✓' : '+'}
+                        {added === d.type ? 'Adicionado ✓' : on ? 'No gráfico ✓' : state.full ? '' : '+'}
                       </span>
                     </button>
                   </div>
@@ -344,13 +352,14 @@ export function IndicatorLegend({
                     {v.text}
                   </span>
                 ))}
-              <span className="flex items-center gap-0.5 text-muted opacity-0 group-hover/legend:opacity-100 focus-within:opacity-100">
+              {/* Touch screens have no hover, so the buttons stay visible there (and bigger to tap). */}
+              <span className="flex items-center gap-0.5 text-muted opacity-0 group-hover/legend:opacity-100 focus-within:opacity-100 pointer-coarse:gap-1 pointer-coarse:opacity-100">
                 <button
                   type="button"
                   aria-label={cfg.visible ? 'Ocultar' : 'Mostrar'}
                   title={cfg.visible ? 'Ocultar' : 'Mostrar'}
                   onClick={() => state.toggle(cfg.id)}
-                  className="rounded p-0.5 hover:text-text"
+                  className="rounded p-0.5 hover:text-text pointer-coarse:p-1.5"
                 >
                   {svg(cfg.visible ? EYE : EYE_OFF)}
                 </button>
@@ -359,7 +368,7 @@ export function IndicatorLegend({
                   aria-label="Configurações"
                   title="Configurações"
                   onClick={() => onSettings(cfg)}
-                  className="rounded p-0.5 hover:text-text"
+                  className="rounded p-0.5 hover:text-text pointer-coarse:p-1.5"
                 >
                   {svg(GEAR)}
                 </button>
@@ -368,7 +377,7 @@ export function IndicatorLegend({
                   aria-label="Remover"
                   title="Remover"
                   onClick={() => state.remove(cfg.id)}
-                  className="rounded p-0.5 hover:text-down"
+                  className="rounded p-0.5 hover:text-down pointer-coarse:p-1.5"
                 >
                   {svg(CLOSE)}
                 </button>

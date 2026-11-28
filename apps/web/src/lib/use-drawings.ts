@@ -27,6 +27,22 @@ export interface DrawingState {
   toggleHidden(): void;
 }
 
+const STAY_KEY = 'kyden.drawings.stay';
+function loadStay(): boolean {
+  try {
+    return localStorage.getItem(STAY_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+function saveStay(on: boolean): void {
+  try {
+    localStorage.setItem(STAY_KEY, on ? '1' : '0');
+  } catch {
+    // storage blocked: the choice just won't survive a reload
+  }
+}
+
 /** Drawing tools and the drawings of one asset; drawings persist per asset in this browser. */
 export function useDrawings(symbol: string): DrawingState {
   const [tool, setTool] = useState<Tool>('cross');
@@ -34,7 +50,8 @@ export function useDrawings(symbol: string): DrawingState {
   const [drawings, setDrawings] = useState<readonly Drawing[]>(() => loadDrawings(symbol));
   const [selectedId, select] = useState<string | null>(null);
   const [magnet, setMagnet] = useState(false);
-  const [stay, setStay] = useState(false);
+  // On by default: a drawing tool stays picked after each drawing until the user switches back.
+  const [stay, setStay] = useState(loadStay);
   const [locked, setLocked] = useState(false);
   const [hidden, setHidden] = useState(false);
   const history = useRef<Array<readonly Drawing[]>>([]);
@@ -89,7 +106,11 @@ export function useDrawings(symbol: string): DrawingState {
     magnet,
     toggleMagnet: () => setMagnet((v) => !v),
     stay,
-    toggleStay: () => setStay((v) => !v),
+    toggleStay: () =>
+      setStay((v) => {
+        saveStay(!v);
+        return !v;
+      }),
     locked,
     toggleLocked: () => setLocked((v) => !v),
     hidden,

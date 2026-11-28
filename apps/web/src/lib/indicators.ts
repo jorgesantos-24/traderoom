@@ -919,6 +919,9 @@ const OLD_KEYS = ['kyden.indicators.v1', 'kyden.indicators.v2'];
 
 export type IndicatorMap = Readonly<Record<string, readonly IndicatorConfig[]>>;
 
+/** Most indicators one asset's chart may have at once. */
+export const MAX_INDICATORS = 5;
+
 /** One asset's saved list: known types only, each at most once, params clamped. */
 function parseList(list: unknown): IndicatorConfig[] {
   if (!Array.isArray(list)) return [];

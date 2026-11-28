@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { PREMIUM_INDICATORS } from '@traderoom/shared';
 import { api } from './api';
-import { INDICATORS_KEY, loadIndicators, newIndicator, saveIndicators, type IndicatorConfig, type IndicatorMap } from './indicators';
+import { INDICATORS_KEY, loadIndicators, MAX_INDICATORS, newIndicator, saveIndicators, type IndicatorConfig, type IndicatorMap } from './indicators';
 
 const PREMIUM: ReadonlySet<string> = new Set(PREMIUM_INDICATORS);
 
@@ -75,7 +75,7 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** The indicators on this asset's chart; each type at most once per asset. */
+/** The indicators on this asset's chart; each type at most once, at most MAX_INDICATORS per asset. */
 export function useIndicators(symbol: string) {
   const stored = useSyncExternalStore(subscribe, () => current()[symbol] ?? NONE);
   const allowed = usePremiumAccess();
@@ -85,10 +85,12 @@ export function useIndicators(symbol: string) {
   return {
     list,
     available: (type: string) => indicatorAvailable(type, allowed),
+    full: list.length >= MAX_INDICATORS,
     add: (type: string) => {
       if (!indicatorAvailable(type, allowed)) return;
       change(symbol, (l) => {
-        if (l.some((c) => c.type === type)) return l;
+        // Only drawn ones count: a premium one saved without access does not take a slot.
+        if (l.some((c) => c.type === type) || l.filter((c) => indicatorAvailable(c.type, allowed)).length >= MAX_INDICATORS) return l;
         const cfg = newIndicator(type);
         return cfg ? [...l, cfg] : l;
       });
