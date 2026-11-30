@@ -62,7 +62,18 @@ export function SessionDataProvider({ children }: { children: ReactNode }) {
         () => setTimeout(() => feed.start(), 5000),
       );
     });
+    // The browser may keep a page it left in memory (back/forward cache) with its socket open, which
+    // uses up the gateway's connections per user until prices stop. So the socket closes on leaving.
+    const onHide = () => feed.stop();
+    // A page restored from that cache has old candles, orders and balances: load it again.
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) window.location.reload();
+    };
+    window.addEventListener('pagehide', onHide);
+    window.addEventListener('pageshow', onShow);
     return () => {
+      window.removeEventListener('pagehide', onHide);
+      window.removeEventListener('pageshow', onShow);
       off();
       feed.stop();
     };
