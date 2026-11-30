@@ -495,8 +495,8 @@ export const SIGNAL_DEFAULTS = {
 
 /**
  * "SINAIS APRIMORADO M1" channel (it replaced "SALA DE SINAIS M1", -1005834877864, on 2026-11-30): 00, 03, 06, 11, 14, 17 and 21 (70 a day), 10 M1 entries each with up to 2 protections, each
- * next entry on the next whole minute at least 2 minutes after the previous result. Reversal picker, and no stop
- * loss: always 10 entries. No weekly posts.
+ * next entry on the next whole minute at least 2 minutes after the previous result. Reversal picker. The 2nd loss
+ * ends the session (stop loss). No weekly posts.
  */
 export const M1_ROOM = {
   // The bot must be an admin there. Null turns the room off.
@@ -510,7 +510,7 @@ export const M1_ROOM = {
     picker: 'reversal',
     expirySec: 60,
     gales: 2,
-    stopLoss: 0,
+    stopLoss: 2,
     entriesPerSession: 10,
     gridMs: 60_000,
     weeklyPosts: [],

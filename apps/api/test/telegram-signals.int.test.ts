@@ -206,7 +206,7 @@ describe('TelegramSignals', () => {
     expect(photos[0]![1]).toContain('PLACAR DA MADRUGADA: 19 × 1');
   });
 
-  it('VIP room: nothing before startsAt, then always 10 M1 entries against the move, even after many losses', async () => {
+  it('VIP room: nothing before startsAt, then M1 entries against the move, and the 2nd loss ends the session', async () => {
     await clean();
     const start = brtAt(DAY, 14);
     await pool.query(
@@ -234,13 +234,14 @@ describe('TelegramSignals', () => {
 
     await run(start);
     const posted = sent.filter((m) => m.includes('OPERAÇÃO CONFIRMADA'));
-    expect(posted).toHaveLength(10);
-    // The price only rises: every entry sells against it and loses, and nothing stops the session.
+    // The price only rises: every entry sells against it and loses, so the session ends at the 2nd loss.
+    expect(posted).toHaveLength(2);
     expect(posted.every((m) => m.includes('VENDA') && m.includes('1 MINUTO (M1)') && m.includes('2ª Proteção'))).toBe(true);
     expect(posted[0]).toContain('Entrada às: <b>14:05');
-    expect(sent.filter((m) => m === `[sticker ${SIGNAL_DEFAULTS.resultStickers.loss}]`)).toHaveLength(10);
-    expect(sent.some((m) => m.includes('STOP LOSS'))).toBe(false);
-    expect(sent.at(-1)).toContain('Loss: <b>10</b>');
-    expect(sent.at(-1)).toContain('Total de operações: <b>10</b>');
+    expect(sent.filter((m) => m === `[sticker ${SIGNAL_DEFAULTS.resultStickers.loss}]`)).toHaveLength(2);
+    expect(sent.filter((m) => m.includes('STOP LOSS ATINGIDO'))).toHaveLength(1);
+    expect(sent.at(-1)).toContain('STOP LOSS ATINGIDO');
+    expect(sent.at(-1)).toContain('Loss: <b>2</b>');
+    expect(sent.at(-1)).toContain('Total de operações: <b>2</b>');
   }, 60_000);
 });

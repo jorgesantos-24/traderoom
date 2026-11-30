@@ -227,7 +227,7 @@ describe('M1 room', () => {
     for (const s of M1_ROOM.options.sessions) {
       for (const p of [s.reminderPhoto, s.resultPhoto]) if (p) expect(existsSync(pub(p)), p).toBe(true);
     }
-    expect(M1_ROOM.options).toMatchObject({ expirySec: 60, gales: 2, entriesPerSession: 10, gridMs: 60_000, room: 'm1', picker: 'reversal', stopLoss: 0 });
+    expect(M1_ROOM.options).toMatchObject({ expirySec: 60, gales: 2, entriesPerSession: 10, gridMs: 60_000, room: 'm1', picker: 'reversal', stopLoss: 2 });
     expect(M1_ROOM.options.startsAt).toBe(Date.parse('2026-12-01T03:00:00Z'));
     // The official channel keeps the trend picker and its stop loss.
     expect(SIGNAL_DEFAULTS).toMatchObject({ picker: 'trend', stopLoss: 2 });
