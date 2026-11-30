@@ -51,6 +51,9 @@ describe('schema', () => {
       'price_candles_1m',
       'price_snapshots',
       'sessions',
+      'telegram_posts',
+      'telegram_signal_sessions',
+      'telegram_signals',
       'users',
       'withdrawals',
     ]);
