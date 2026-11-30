@@ -146,6 +146,8 @@ export function PriceChart({ symbol, display, interval, orders, results, toolbar
   /** Real candles (history + live ticks). */
   const candlesRef = useRef<Candle[] | null>(null);
   /** Which series candlesRef holds, and the state of loading its older history (scrolling back). */
+  /** Set while a default zoom waits for the next frame: sets it again, counted on the current candles. */
+  const pendingSpanRef = useRef<(() => void) | null>(null);
   const historyRef = useRef<{ key: string; loading: boolean; done: boolean }>({ key: '', loading: false, done: false });
   /** What is drawn for the last candle; eases toward the real one every frame. */
   const shownRef = useRef<Candle | null>(null);
@@ -351,6 +353,9 @@ export function PriceChart({ symbol, display, interval, orders, results, toolbar
           seriesRef.current?.setData(bars);
           areaRef.current?.setData(pts);
           rendererRef.current?.setAll(candles, step, precisionRef.current ?? 2);
+          // The default zoom is set by candle index and only applied on the next frame: if it is still
+          // waiting, these older candles moved every index and it would open the chart hours back.
+          pendingSpanRef.current?.();
           // Still at the edge (zoomed far out): keep going.
           maybeLoad();
         },
@@ -626,6 +631,12 @@ export function PriceChart({ symbol, display, interval, orders, results, toolbar
       const right = Math.max(Math.round(bars * 0.66), Math.ceil((durationRef.current * 2000) / step) + 4);
       chart.timeScale().applyOptions({ rightOffset: right });
       chart.timeScale().setVisibleLogicalRange({ from: (n - 1 - bars) as Logical, to: (n - 1 + right) as Logical });
+      const again = () => applySpan(min);
+      pendingSpanRef.current = again;
+      // Queued after the chart's own frame, which has applied the range by then.
+      requestAnimationFrame(() => {
+        if (pendingSpanRef.current === again) pendingSpanRef.current = null;
+      });
     },
     [interval],
   );
