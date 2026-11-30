@@ -205,4 +205,42 @@ describe('TelegramSignals', () => {
     expect(photos[0]![1]).toContain('Sessão das 03:00: ✅ <b>10 × 0</b>');
     expect(photos[0]![1]).toContain('PLACAR DA MADRUGADA: 19 × 1');
   });
+
+  it('VIP room: nothing before startsAt, then always 10 M1 entries against the move, even after many losses', async () => {
+    await clean();
+    const start = brtAt(DAY, 14);
+    await pool.query(
+      `insert into price_snapshots (asset_id, price, captured_at)
+       select $1, 200 + n * 0.001 + (case when n % 7 = 0 then -0.002 else 0 end), $2::timestamptz + n * interval '5 seconds'
+         from generate_series(0, 2000) n`,
+      [assetId, new Date(start - 75 * 60_000)],
+    );
+    const sent: string[] = [];
+    const telegram: TelegramClient = {
+      send: async (t) => sent.push(t),
+      sendPhoto: async (_url, caption) => sent.push(caption),
+      sendSticker: async (id) => sent.push(`[sticker ${id}]`),
+    };
+    const run = async (startsAt: number) => {
+      let now = start - 16 * 60_000;
+      const signals = new TelegramSignals(
+        { pool, telegram, log: Fastify({ logger: false }).log, metrics: new Registry(), now: () => now },
+        { ...M1_ROOM.options, startsAt, symbols: [SYMBOL], links: { signupUrl: 'https://x.test/register' }, publicOrigin: 'https://x.test' },
+      );
+      for (; now <= start + 89 * 60_000; now += 5_000) await signals.tick();
+    };
+    await run(start + 1);
+    expect(sent).toEqual([]);
+
+    await run(start);
+    const posted = sent.filter((m) => m.includes('OPERAÇÃO CONFIRMADA'));
+    expect(posted).toHaveLength(10);
+    // The price only rises: every entry sells against it and loses, and nothing stops the session.
+    expect(posted.every((m) => m.includes('VENDA') && m.includes('1 MINUTO (M1)') && m.includes('2ª Proteção'))).toBe(true);
+    expect(posted[0]).toContain('Entrada às: <b>14:05');
+    expect(sent.filter((m) => m === `[sticker ${SIGNAL_DEFAULTS.resultStickers.loss}]`)).toHaveLength(10);
+    expect(sent.some((m) => m.includes('STOP LOSS'))).toBe(false);
+    expect(sent.at(-1)).toContain('Loss: <b>10</b>');
+    expect(sent.at(-1)).toContain('Total de operações: <b>10</b>');
+  }, 60_000);
 });

@@ -182,6 +182,34 @@ describe('channel schedule', () => {
   });
 });
 
+describe('reversal picker', () => {
+  // 61 closes with a small zigzag, then the last 15 minutes drift by `drift` per minute.
+  const closes = (drift: number) => {
+    const out = [100];
+    for (let i = 1; i < 61; i++) out.push(out[i - 1]! * Math.exp((i % 2 ? 1 : -1) * 0.0002 + (i > 45 ? drift : 0)));
+    return out;
+  };
+
+  it('goes against the last 15 minutes, with the same formula as the backtest', async () => {
+    const { analyzeReversal } = await import('../src/worker/signal-strategy.js');
+    const up = closes(0.001);
+    const r = up.slice(1).map((c, i) => Math.log(c / up[i]!));
+    const vol = Math.sqrt(r.reduce((n, x) => n + x * x, 0) / 60);
+    const got = analyzeReversal(1, up)!;
+    expect(got.direction).toBe('put');
+    expect(got.strength).toBeCloseTo(Math.abs(Math.log(up[60]! / up[45]!)) / (vol * Math.sqrt(15)), 10);
+    expect(analyzeReversal(1, closes(-0.001))!.direction).toBe('call');
+  });
+
+  it('picks the most stretched asset and skips flat or short history', async () => {
+    const { analyzeReversal, pickSignal } = await import('../src/worker/signal-strategy.js');
+    expect(analyzeReversal(1, Array(61).fill(100))).toBeNull();
+    expect(analyzeReversal(1, closes(0.001).slice(-30))).toBeNull();
+    const pick = pickSignal([analyzeReversal(1, closes(0.0001)), analyzeReversal(2, closes(-0.002)), null]);
+    expect(pick).toMatchObject({ assetId: 2, direction: 'call' });
+  });
+});
+
 describe('M1 room', () => {
   it('runs 10 M1 entries with 2 protections every ~3 hours on the 1-minute grid, with its own session keys', async () => {
     const { M1_ROOM, SIGNAL_DEFAULTS } = await import('../src/worker/telegram-signals.js');
@@ -199,7 +227,10 @@ describe('M1 room', () => {
     for (const s of M1_ROOM.options.sessions) {
       for (const p of [s.reminderPhoto, s.resultPhoto]) if (p) expect(existsSync(pub(p)), p).toBe(true);
     }
-    expect(M1_ROOM.options).toMatchObject({ expirySec: 60, gales: 2, entriesPerSession: 10, gridMs: 60_000, room: 'm1' });
+    expect(M1_ROOM.options).toMatchObject({ expirySec: 60, gales: 2, entriesPerSession: 10, gridMs: 60_000, room: 'm1', picker: 'reversal', stopLoss: 0 });
+    expect(M1_ROOM.options.startsAt).toBe(Date.parse('2026-12-01T03:00:00Z'));
+    // The official channel keeps the trend picker and its stop loss.
+    expect(SIGNAL_DEFAULTS).toMatchObject({ picker: 'trend', stopLoss: 2 });
     expect(M1_ROOM.options.weeklyPosts).toEqual([]);
     const channelKeys = new Set(SIGNAL_DEFAULTS.sessions.map((s) => s.key));
     expect(M1_ROOM.options.sessions.some((s) => channelKeys.has(s.key))).toBe(false);

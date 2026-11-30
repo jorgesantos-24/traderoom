@@ -47,7 +47,7 @@ const signalCommon = {
   links: { signupUrl: env.TELEGRAM_SIGNUP_URL ?? `${env.PUBLIC_ORIGIN.replace(/\/$/, '')}/register` },
   publicOrigin: env.PUBLIC_ORIGIN,
 };
-// One instance per chat, same bot: the main channel (M5) and the "SALA DE SINAIS M1" group.
+// One instance per chat, same bot: the main channel (M5) and the VIP one, "SINAIS APRIMORADO M1".
 // The M1 room also posts each session's score to the main channel. With no M1 chat set it does not run at all:
 // no entries are created, so no score of entries nobody received is posted.
 const mainChannel = env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHANNEL_ID ? createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHANNEL_ID }) : null;

@@ -9,7 +9,9 @@ import {
   M1_SESSIONS,
   brtWeekday,
   nextEntryAt,
+  REVERSAL_CLOSES,
   analyze,
+  analyzeReversal,
   announceText,
   reminderText,
   brtAt,
@@ -34,6 +36,13 @@ export interface SignalOptions extends ScheduleOptions {
   room: string;
   /** Sessions of this chat; their keys must be unique across chats (they key the state tables). */
   sessions: readonly Session[];
+  /** Sessions that start before this instant (epoch ms) do not run. */
+  startsAt?: number;
+  /**
+   * trend: EMA/RSI on candles as long as the expiry, rotating the assets. reversal: against the most
+   * stretched 15-minute move of any asset, on whole 1-minute candles.
+   */
+  picker: 'trend' | 'reversal';
   /** Symbols the signals may use (enabled ones only). */
   symbols: readonly string[];
   expirySec: number;
@@ -127,7 +136,11 @@ export class TelegramSignals {
       // Today's sessions, plus yesterday's still running past midnight and tomorrow's 00:00 one whose
       // reminder goes out at 23:45 today.
       const slackMs = (this.opts.sessionMaxMin + 60) * 60_000;
-      const sessionsOn = (d: string) => this.opts.sessions.filter((s) => !s.days || s.days.includes(d)).map((s) => ({ s, day: d, start: brtAt(d, s.hour) }));
+      const sessionsOn = (d: string) =>
+        this.opts.sessions
+          .filter((s) => !s.days || s.days.includes(d))
+          .map((s) => ({ s, day: d, start: brtAt(d, s.hour) }))
+          .filter((r) => r.start >= (this.opts.startsAt ?? 0));
       const runs = [
         ...sessionsOn(brtDay(now - 86_400_000)).filter((r) => now < r.start + slackMs),
         ...sessionsOn(day),
@@ -253,15 +266,19 @@ export class TelegramSignals {
       return;
     }
     const now = this.now();
-    // Closes of candles as long as the expiry (M5 → 5-minute candles).
-    const bucketMs = this.opts.expirySec * 1000;
+    const reversal = this.opts.picker === 'reversal';
+    // Trend: closes of candles as long as the expiry (M5 → 5-minute candles), the one still forming included.
+    // Reversal: whole 1-minute candles only.
+    const bucketMs = reversal ? 60_000 : this.opts.expirySec * 1000;
+    const until = reversal ? Math.floor(now / bucketMs) * bucketMs : now;
+    const count = reversal ? REVERSAL_CLOSES : ANALYSIS_CANDLES;
     const { rows: candles } = await this.deps.pool.query<{ asset_id: number; c: string }>(
       `select asset_id, (array_agg(price order by captured_at desc))[1]::text as c
          from price_snapshots
         where asset_id = any($1::int[]) and captured_at >= $2 and captured_at < $3
         group by asset_id, date_bin(make_interval(secs => $4), captured_at, timestamptz 'epoch')
         order by asset_id, date_bin(make_interval(secs => $4), captured_at, timestamptz 'epoch')`,
-      [assets.map((a) => a.id), new Date(now - ANALYSIS_CANDLES * bucketMs), new Date(now), this.opts.expirySec],
+      [assets.map((a) => a.id), new Date(until - count * bucketMs), new Date(until), bucketMs / 1000],
     );
     const closes = new Map<number, number[]>();
     for (const c of candles) {
@@ -273,10 +290,12 @@ export class TelegramSignals {
       'select asset_id from telegram_signals where day = $1 and session = $2',
       [day, session],
     );
-    const pick = pickSignal(
-      assets.map((a) => analyze(a.id, closes.get(a.id) ?? [])),
-      new Set(used.map((u) => u.asset_id)),
-    );
+    const pick = reversal
+      ? pickSignal(assets.map((a) => analyzeReversal(a.id, closes.get(a.id) ?? [])))
+      : pickSignal(
+          assets.map((a) => analyze(a.id, closes.get(a.id) ?? [])),
+          new Set(used.map((u) => u.asset_id)),
+        );
     if (!pick) {
       this.deps.log.warn({ day, session, seq }, 'telegram signals: no asset with enough price history; entry skipped');
       return;
@@ -460,6 +479,7 @@ export const SIGNAL_DEFAULTS = {
   ...SCHEDULE_DEFAULTS,
   room: 'channel',
   sessions: SESSIONS,
+  picker: 'trend',
   symbols: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT'],
   expirySec: 300,
   gales: 2,
@@ -474,19 +494,23 @@ export const SIGNAL_DEFAULTS = {
 } as const;
 
 /**
- * "SALA DE SINAIS M1" channel: 00, 03, 06, 11, 14, 17 and 21 (70 a day), 10 M1 entries each with up to 2 protections, each
- * next entry on the next whole minute at least 2 minutes after the previous result. No weekly posts.
+ * "SINAIS APRIMORADO M1" channel (it replaced "SALA DE SINAIS M1", -1005834877864, on 2026-11-30): 00, 03, 06, 11, 14, 17 and 21 (70 a day), 10 M1 entries each with up to 2 protections, each
+ * next entry on the next whole minute at least 2 minutes after the previous result. Reversal picker, and no stop
+ * loss: always 10 entries. No weekly posts.
  */
 export const M1_ROOM = {
-  // Off since 2026-11-30: the operations are moving to another chat (the old channel was -1005834877864). Set the
-  // new chat's id here, with the bot as an admin there, to turn the room back on.
-  chatId: null as string | null,
+  // The bot must be an admin there. Null turns the room off.
+  chatId: '-1005681845154' as string | null,
   options: {
     ...SIGNAL_DEFAULTS,
     room: 'm1',
     sessions: M1_SESSIONS,
+    // The first session is the 00:00 one of 2026-12-01.
+    startsAt: brtAt('2026-12-01', 0),
+    picker: 'reversal',
     expirySec: 60,
     gales: 2,
+    stopLoss: 0,
     entriesPerSession: 10,
     gridMs: 60_000,
     weeklyPosts: [],

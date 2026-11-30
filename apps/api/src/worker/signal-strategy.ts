@@ -74,6 +74,25 @@ export function analyze(assetId: number, closes: readonly number[]): Candidate |
   return { assetId, direction, strength: Math.abs(gap) / move, confirmed: rsiOk && momentumOk };
 }
 
+/** 1-minute closes `analyzeReversal` reads: 60 one-minute returns. */
+export const REVERSAL_CLOSES = 61;
+
+/**
+ * Reversal, from whole 1-minute closes (oldest first): against the last 15 minutes' move. `strength` is
+ * that move in units of what the last hour's volatility makes normal for 15 minutes, so the most stretched
+ * asset wins. Null with under half an hour of closes or no move.
+ */
+export function analyzeReversal(assetId: number, closes: readonly number[]): Candidate | null {
+  const list = closes.slice(-REVERSAL_CLOSES);
+  if (list.length < 31) return null;
+  let sum = 0;
+  for (let i = 1; i < list.length; i++) sum += Math.log(list[i]! / list[i - 1]!) ** 2;
+  const vol = Math.sqrt(sum / (list.length - 1));
+  const move = Math.log(list.at(-1)! / list.at(-16)!);
+  if (vol === 0 || move === 0) return null;
+  return { assetId, direction: move > 0 ? 'put' : 'call', strength: Math.abs(move) / (vol * Math.sqrt(15)), confirmed: true };
+}
+
 /**
  * Best candidate: confirmed ones first, then the clearest trend. Assets in `avoid` (already used in this
  * session) are only taken when nothing else qualifies.
