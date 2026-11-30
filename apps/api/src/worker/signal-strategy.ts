@@ -271,13 +271,15 @@ export function vipStartText(hour: number): string {
   return [
     `🚨 <b>COMEÇOU AGORA: SESSÃO DAS ${hh}</b> 🚨`,
     '',
-    'A nossa <b>IA VIP</b> já está soltando as entradas no grupo privado. 🤖📈',
+    '🤖 A <b>IA VIP</b> entrou em ação no nosso grupo privado!',
     '',
-    'Vai continuar só de olho enquanto a galera opera com a <b>melhor IA do mercado</b>? 👀',
+    '🔥 <b>7 sessões por dia</b>, de madrugada até a noite',
+    '🎯 <b>Até 10 entradas</b> em cada sessão',
+    '🏆 <b>Placar de cada período</b> aqui no canal',
     '',
-    'São <b>7 sessões por dia</b>, 24 horas, com resultado real. Daqui a pouco o placar desta sessão sai aqui no canal. 🏆',
+    'Vai ficar só de olho ou vem fazer parte? 👀',
     '',
-    '💎 Quer fazer parte?',
+    '💎 <b>Entre para o VIP</b>',
     'Manda mensagem agora para 👉 @JorgeTrader25',
   ].join('\n');
 }
