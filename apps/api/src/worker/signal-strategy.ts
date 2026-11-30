@@ -137,7 +137,7 @@ export function decideSignal(direction: Direction, gales: number, steps: Readonl
 const BRT_OFFSET_MS = -3 * 3_600_000;
 
 /**
- * reminderPhoto: path under the site origin of the image sent with the 15-minute reminder.
+ * reminderPhoto: path under the site origin of the image sent with the 10-minute reminder.
  * days: only on these Brasília days (one-off sessions); announcePhoto: image sent with the start message.
  */
 export interface Session {
@@ -165,7 +165,7 @@ export const SESSIONS: ReadonlyArray<Session> = [
  * that already ran today never makes a moved one look done.
  */
 export const M1_SESSIONS: ReadonlyArray<Session> = [
-  // 00:00: its reminder goes out at 23:45 of the day before.
+  // 00:00: its reminder goes out at 23:50 of the day before.
   { key: 'm1_madrugada', name: 'Madrugada', hour: 0, reminderPhoto: '/telegram/m1-00.jpg' },
   { key: 'm1_03', name: 'Madrugada', hour: 3, reminderPhoto: '/telegram/m1-03.jpg', resultPhoto: '/telegram/resultado-madrugada.jpg' },
   { key: 'm1_06', name: 'Manhã', hour: 6, reminderPhoto: '/telegram/m1-06.jpg' },
@@ -236,7 +236,7 @@ function footer(links: Links): string {
 }
 
 export function reminderText(sessionName: string): string {
-  return `🔔 Em <b>15 minutos</b> começa a sessão da <b>${sessionName}</b>!
+  return `🔔 Em <b>10 minutos</b> começa a sessão da <b>${sessionName}</b>!
 
 Prepare sua banca e fique de olho no canal. 📊`;
 }
@@ -261,7 +261,7 @@ export interface WeeklyPost {
 
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 const CORUJAO_DAYS = [1, 3, 4]; // Monday, Wednesday, Thursday
-const LIVE_REMINDER = ['🔴 Em <b>15 minutos</b> começa a nossa <b>LIVE</b>!', '', 'Fique de olho no canal. 📲'].join('\n');
+const LIVE_REMINDER = ['🔴 Em <b>10 minutos</b> começa a nossa <b>LIVE</b>!', '', 'Fique de olho no canal. 📲'].join('\n');
 const CONTACT = ['Quer fazer parte? 👥', 'Manda mensagem agora para 👉 @JorgeTrader25'];
 const CORUJAO_NOW = ['🦉 A <b>live do Corujão</b> já começou! Você vai querer perder? 👀🌙', '', ...CONTACT].join('\n');
 
@@ -292,10 +292,10 @@ export const WEEKLY_POSTS: readonly WeeklyPost[] = [
     photoPath: s.reminderPhoto ?? null,
     caption: vipStartText(s.hour),
   })),
-  // Reminders 15 minutes before the lives at 08:00, 13:00 and 20:00.
-  { key: 'live_08', weekdays: EVERY_DAY, hour: 7, minute: 45, photoPath: null, caption: LIVE_REMINDER },
-  { key: 'live_13', weekdays: EVERY_DAY, hour: 12, minute: 45, photoPath: null, caption: LIVE_REMINDER },
-  { key: 'live_20', weekdays: EVERY_DAY, hour: 19, minute: 45, photoPath: null, caption: LIVE_REMINDER },
+  // Reminders 10 minutes before the lives at 08:00, 13:00 and 20:00.
+  { key: 'live_08', weekdays: EVERY_DAY, hour: 7, minute: 50, photoPath: null, caption: LIVE_REMINDER },
+  { key: 'live_13', weekdays: EVERY_DAY, hour: 12, minute: 50, photoPath: null, caption: LIVE_REMINDER },
+  { key: 'live_20', weekdays: EVERY_DAY, hour: 19, minute: 50, photoPath: null, caption: LIVE_REMINDER },
   {
     key: 'corujao',
     weekdays: CORUJAO_DAYS,

@@ -85,7 +85,7 @@ describe('TelegramSignals', () => {
     expect(sent.length).toBe(before);
 
     expect(sent[0]!.text).toContain('[photo https://x.test/telegram/manha.jpg] ');
-    expect(sent[0]!.text).toContain('Em <b>15 minutos</b> começa a sessão da <b>Manhã</b>');
+    expect(sent[0]!.text).toContain('Em <b>10 minutos</b> começa a sessão da <b>Manhã</b>');
     expect(sent[1]!.text).toContain('Iniciando sessão da <b>Manhã</b>');
     const posted = sent.filter((m) => m.text.includes('OPERAÇÃO CONFIRMADA'));
     expect(posted.map((m) => m.text.match(/Entrada às: <b>(\d\d:\d\d)/)![1])).toEqual(['09:05', '09:15', '09:25', '09:35']);

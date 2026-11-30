@@ -75,7 +75,7 @@ const SETTLE_DELAY_MS = 3_000;
 /** The announcement is only posted in the first minutes of a session (not after a long downtime). */
 const ANNOUNCE_WINDOW_MS = 4 * 60_000;
 /** The reminder goes out this long before a session starts. */
-const REMINDER_BEFORE_MS = 15 * 60_000;
+const REMINDER_BEFORE_MS = 10 * 60_000;
 /** Sent right after the win sticker. */
 const WIN_CHEER = '<b>Green</b> ✅✅✅✅✅';
 /** A signal is not posted when its entry is closer than this. */
@@ -134,7 +134,7 @@ export class TelegramSignals {
       const now = this.now();
       const day = brtDay(now);
       // Today's sessions, plus yesterday's still running past midnight and tomorrow's 00:00 one whose
-      // reminder goes out at 23:45 today.
+      // reminder goes out at 23:50 today.
       const slackMs = (this.opts.sessionMaxMin + 60) * 60_000;
       const sessionsOn = (d: string) =>
         this.opts.sessions

@@ -156,7 +156,7 @@ describe('channel schedule', () => {
       expect(w.caption).toContain('@JorgeTrader25');
       expect(w.caption.length).toBeLessThanOrEqual(1024); // Telegram photo caption limit
     }
-    expect(['live_08', 'live_13', 'live_20'].map(at)).toEqual(['07:45', '12:45', '19:45']);
+    expect(['live_08', 'live_13', 'live_20'].map(at)).toEqual(['07:50', '12:50', '19:50']);
     expect(at('corujao_now')).toBe('22:00');
     for (const p of WEEKLY_POSTS.filter((w) => w.key.startsWith('corujao'))) {
       expect(p.caption).toContain('@JorgeTrader25');
