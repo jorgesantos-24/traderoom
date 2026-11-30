@@ -505,8 +505,8 @@ export const M1_ROOM = {
     ...SIGNAL_DEFAULTS,
     room: 'm1',
     sessions: M1_SESSIONS,
-    // The first session is the 00:00 one of 2026-12-01.
-    startsAt: brtAt('2026-12-01', 0),
+    // The first session is the 21:00 one of 2026-11-30.
+    startsAt: brtAt('2026-11-30', 21),
     picker: 'reversal',
     expirySec: 60,
     gales: 2,
