@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { useUser } from '../lib/auth';
 import { clearSplash } from '../lib/splash';
 import { useSessionData } from '../lib/session-data';
+import { useTheme } from '../lib/theme';
 import { cx } from './ui';
 
 /** Shortest time the welcome screen stays up, so it reads as a moment and not a flash. */
 const MIN_MS = 2200;
 const FADE_MS = 450;
 
-/** Branded full-screen loader: the sunset K in a spinning ring, a chart line drawing itself, a progress bar. */
+/** Branded full-screen loader: the Kyden K in a spinning ring, a chart line drawing itself, a progress bar. */
 export function SplashScreen({
   message,
   progress,
@@ -20,6 +21,7 @@ export function SplashScreen({
   greeting?: string;
   leaving?: boolean;
 }) {
+  const { neon } = useTheme();
   return (
     <div
       role="status"
@@ -32,13 +34,19 @@ export function SplashScreen({
       data-testid="splash"
     >
       <div className="auth-backdrop" />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgb(21_8_40/0.88),rgb(21_8_40/0.45)_60%,transparent)]" />
+      {neon && (
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgb(21_8_40/0.88),rgb(21_8_40/0.45)_60%,transparent)]" />
+      )}
       <div className="relative flex flex-col items-center text-center">
         <div className="relative mb-6 size-40">
           <div className="splash-ring absolute inset-0 rounded-full" />
           <div className="absolute inset-[6px] rounded-full bg-bg" />
           <div className="splash-glow absolute inset-8 rounded-full" />
-          <img src="/theme/kyden-k.webp" alt="" className="absolute inset-[28px] size-[104px] object-contain" />
+          <img
+            src={neon ? '/theme/kyden-k.webp' : '/brand/kyden-mark.png'}
+            alt=""
+            className={cx('absolute object-contain', neon ? 'inset-[28px] size-[104px]' : 'inset-[42px] size-[76px] rounded-2xl')}
+          />
         </div>
 
         <img src="/brand/kyden-logo.png" alt="Kyden" className="fade-up h-10 w-auto" />

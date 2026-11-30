@@ -6,6 +6,7 @@ import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Link, navigate, safeNext, useLocation } from '../lib/router';
 import { requestSplash } from '../lib/splash';
+import { useTheme } from '../lib/theme';
 
 type Errors = Record<string, string | undefined>;
 
@@ -51,6 +52,7 @@ const HIGHLIGHTS: Array<{ title: string; text: string; icon: ReactNode }> = [
 
 /** Left half on large screens: the brand, a headline and what the platform offers. */
 function AuthHero() {
+  const { neon } = useTheme();
   return (
     <aside className="relative hidden h-dvh min-h-[560px] flex-col justify-between gap-6 overflow-hidden px-10 py-8 lg:sticky lg:top-0 lg:flex xl:px-14 xl:py-10">
       <img src="/brand/kyden-logo.png" alt="Kyden Financial Markets" className="relative h-10 w-auto self-start xl:h-12" />
@@ -69,12 +71,14 @@ function AuthHero() {
           Ordens em segundos, gráficos ao vivo e dinheiro entrando e saindo por Pix.
         </p>
         {/* The K takes the height the rest of the column leaves free, so everything fits. */}
-        <img
-          src="/theme/kyden-k.webp"
-          alt=""
-          className="fade-up mt-4 h-[min(100dvh-505px,240px)] w-auto [@media(min-height:880px)]:h-[min(100dvh-600px,280px)] drop-shadow-[0_16px_40px_rgb(10_0_30/0.8)]"
-          style={{ animationDelay: '240ms' }}
-        />
+        {neon && (
+          <img
+            src="/theme/kyden-k.webp"
+            alt=""
+            className="fade-up mt-4 h-[min(100dvh-505px,240px)] w-auto [@media(min-height:880px)]:h-[min(100dvh-600px,280px)] drop-shadow-[0_16px_40px_rgb(10_0_30/0.8)]"
+            style={{ animationDelay: '240ms' }}
+          />
+        )}
       </div>
       <ul className="relative grid grid-cols-3 gap-3">
         {HIGHLIGHTS.map((h, i) => (
@@ -106,6 +110,7 @@ function AuthHero() {
 
 function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle?: string; children: ReactNode; footer?: ReactNode }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const { neon } = useTheme();
   useEffect(() => headingRef.current?.focus(), []);
   return (
     <div className="relative grid min-h-full lg:grid-cols-[minmax(0,1.15fr)_minmax(420px,1fr)]">
@@ -114,7 +119,7 @@ function AuthLayout({ title, subtitle, children, footer }: { title: string; subt
       <main className="relative flex items-center justify-center px-4 py-10 sm:px-8">
         <div className="w-full max-w-[400px]">
           <div className="mb-6 flex flex-col items-center justify-center gap-3 lg:hidden">
-            <img src="/theme/kyden-k.webp" alt="" className="h-28 w-auto" />
+            {neon && <img src="/theme/kyden-k.webp" alt="" className="h-28 w-auto" />}
             <img src="/brand/kyden-logo.png" alt="Kyden Financial Markets" className="h-10 w-auto" />
           </div>
           <Card className="fade-up p-6 sm:p-8">

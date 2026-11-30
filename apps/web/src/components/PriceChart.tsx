@@ -22,6 +22,7 @@ import { resultBubbles } from '../lib/chart-orders';
 import { serverClock, parseServerTime } from '../lib/clock';
 import { formatCountdown, formatMoney, formatPrice, formatSignedMoney, pricePrecision } from '../lib/format';
 import { useQuote } from '../lib/session-data';
+import { chartColors, getTheme, useTheme } from '../lib/theme';
 import type { ResultToast } from '../lib/use-trade-orders';
 import { useDrawings } from '../lib/use-drawings';
 import { IndicatorRenderer } from '../lib/indicator-series';
@@ -32,16 +33,6 @@ import { DrawingLayer } from './DrawingLayer';
 import { OverlayLayer } from './OverlayLayer';
 import { DrawingToolbar } from './DrawingToolbar';
 import { cx, ErrorState, LoadingState } from './ui';
-
-const COLORS = {
-  grid: 'rgba(214,160,255,0.11)',
-  border: '#4a2b73',
-  text: '#e6d8f3',
-  up: '#00b383',
-  down: '#f0405a',
-  warn: '#ffc24d',
-  brand: '#ff5fa2',
-};
 
 export type ChartType = 'line' | 'candles';
 const CHART_TYPE_KEY = 'traderoom.chartType';
@@ -79,8 +70,9 @@ const OLDER_MARGIN = 150;
 
 /** Entry line colour: yellow while a late entry waits for its candle, then green (buy) or red (sell). */
 function lineColor(o: OrderView, waiting: boolean): string {
-  if (waiting) return COLORS.warn;
-  return o.direction === 'call' ? COLORS.up : COLORS.down;
+  const colors = chartColors();
+  if (waiting) return colors.warn;
+  return o.direction === 'call' ? colors.up : colors.down;
 }
 
 /** Order tags on the chart use the trading terms traders know. */
@@ -158,26 +150,22 @@ export function PriceChart({ symbol, display, interval, orders, results, toolbar
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const quote = useQuote(symbol);
+  const { theme } = useTheme();
   stepRef.current = intervalMs(interval);
 
-  // Chart instance lives as long as the component.
+  // Chart instance lives as long as the component. Its colours come from the theme effect below.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const chart = createChart(el, {
       autoSize: true,
       layout: {
-        // Transparent: the neon backdrop shows through (see .chart-map).
+        // Transparent: the page backdrop shows through (see .chart-map).
         background: { type: ColorType.Solid, color: 'transparent' },
-        textColor: COLORS.text,
         fontFamily: "'Inter Variable', system-ui, sans-serif",
         attributionLogo: false,
         // Oscillator panes: thin divider, draggable to resize.
-        panes: { separatorColor: COLORS.border, separatorHoverColor: 'rgba(255,95,162,0.4)', enableResize: true },
-      },
-      grid: {
-        vertLines: { color: COLORS.grid },
-        horzLines: { color: COLORS.grid },
+        panes: { enableResize: true },
       },
       rightPriceScale: {
         borderVisible: false,
@@ -195,11 +183,9 @@ export function PriceChart({ symbol, display, interval, orders, results, toolbar
         mode: CrosshairMode.Normal,
         vertLine: {
           color: 'rgba(255,255,255,0.25)',
-          labelBackgroundColor: COLORS.border,
         },
         horzLine: {
           color: 'rgba(255,255,255,0.25)',
-          labelBackgroundColor: COLORS.border,
         },
       },
       localization: {
@@ -210,11 +196,7 @@ export function PriceChart({ symbol, display, interval, orders, results, toolbar
     const series = chart.addSeries(CandlestickSeries, {
       // Each series formats its own scale (indicator panes need their own decimals).
       priceFormat: { type: 'custom', minMove: 0.01, formatter: (p: number) => formatPrice(p, precisionRef.current ?? pricePrecision(p)) },
-      upColor: COLORS.up,
-      downColor: COLORS.down,
       borderVisible: false,
-      wickUpColor: COLORS.up,
-      wickDownColor: COLORS.down,
       // The animated tag below replaces the built-in last-value label.
       lastValueVisible: false,
       priceLineColor: 'rgba(255,255,255,0.5)',
@@ -230,7 +212,6 @@ export function PriceChart({ symbol, display, interval, orders, results, toolbar
       lastValueVisible: false,
       priceLineColor: 'rgba(255,255,255,0.5)',
       priceLineStyle: LineStyle.Dashed,
-      crosshairMarkerBackgroundColor: COLORS.up,
       crosshairMarkerBorderColor: '#ffffff',
     });
     areaRef.current = area;
@@ -246,6 +227,23 @@ export function PriceChart({ symbol, display, interval, orders, results, toolbar
       areaRef.current = null;
     };
   }, []);
+
+  // Theme colours, on mount and on a switch: the chart keeps its position and zoom.
+  useEffect(() => {
+    const c = chartColors();
+    chartRef.current?.applyOptions({
+      layout: { textColor: c.text, panes: { separatorColor: c.border, separatorHoverColor: c.separatorHover } },
+      grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
+      crosshair: { vertLine: { labelBackgroundColor: c.border }, horzLine: { labelBackgroundColor: c.border } },
+    });
+    seriesRef.current?.applyOptions({ upColor: c.up, downColor: c.down, wickUpColor: c.up, wickDownColor: c.down });
+    areaRef.current?.applyOptions({ crosshairMarkerBackgroundColor: c.up });
+    const now = serverClock.serverNow();
+    for (const o of ordersRef.current) {
+      const waiting = now < parseServerTime(o.expiresAt) - o.durationSec * 1000;
+      linesRef.current.get(o.id)?.applyOptions({ color: lineColor(o, waiting) });
+    }
+  }, [theme]);
 
   // History whenever the symbol or timeframe changes: a cached copy is drawn at once
   // (no spinner), then the fresh one from the API replaces it.
@@ -451,13 +449,13 @@ export function PriceChart({ symbol, display, interval, orders, results, toolbar
         // "9.58" plain, the last digits bigger and green/red with the candle, as on the Kyden tag.
         const text = formatPrice(shown.c, precision);
         const cut = Math.max(0, text.length - Math.min(4, precision));
-        const key = `${text}|${shown.c >= shown.o ? 1 : 0}`;
+        const key = `${text}|${shown.c >= shown.o ? 1 : 0}|${getTheme()}`;
         if (key !== lastTagText) {
           lastTagText = key;
           if (tagPriceRef.current) tagPriceRef.current.textContent = text.slice(0, cut);
           if (tagTimeRef.current) {
             tagTimeRef.current.textContent = text.slice(cut);
-            tagTimeRef.current.style.color = shown.c >= shown.o ? COLORS.up : COLORS.down;
+            tagTimeRef.current.style.color = shown.c >= shown.o ? chartColors().up : chartColors().down;
           }
         }
         // Over the price scale: the body covers the scale, the arrow's tip reaches into the plot.

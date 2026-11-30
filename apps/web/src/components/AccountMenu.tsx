@@ -5,9 +5,10 @@ import { api, ApiError } from '../lib/api';
 import { formatMoney, KYC_STATUS_LABEL } from '../lib/format';
 import { Link } from '../lib/router';
 import { useHideBalances } from '../lib/hide-balance';
+import { useTheme } from '../lib/theme';
 import { useSessionData } from '../lib/session-data';
 import { DepositDialog, WithdrawDialog } from './Payments';
-import { Spinner, cx } from './ui';
+import { Spinner, SwitchPill, cx } from './ui';
 
 const KIND_LABEL: Record<AccountKind, string> = { real: 'Real', demo: 'Demo' };
 /** Demo money in orange, real money in green, as on XGlobal. */
@@ -269,6 +270,7 @@ export function ProfileMenu({
   const hideBalances = useHideBalances();
   const { account, accounts } = useSessionData();
   const [open, setOpen] = useState(false);
+  const { neon, toggle: toggleTheme } = useTheme();
   const [copied, setCopied] = useState(false);
   const [payment, setPayment] = useState<'deposit' | 'withdraw' | null>(null);
   const [kyc, setKyc] = useState<KycStatus | null>(null);
@@ -393,6 +395,20 @@ export function ProfileMenu({
                     </span>
                   )}
                 </MenuItem>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={neon}
+                  onClick={toggleTheme}
+                  className="flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-sm hover:bg-field"
+                  data-testid="theme-toggle-menu"
+                >
+                  <Icon className="size-5 text-muted">
+                    <path d="M6 15a6 6 0 0 1 12 0M12 3v3M4.5 7.5l2 2M19.5 7.5l-2 2M2 15h20M6 19h12" />
+                  </Icon>
+                  <span className="flex-1 text-left">Tema neon</span>
+                  <SwitchPill on={neon} />
+                </button>
                 <div className="px-3 pt-3 pb-1 text-xs text-muted">Financeiro</div>
                 <MenuItem
                   onClick={() => {
@@ -493,7 +509,7 @@ export function DepositButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex h-10 items-center gap-2.5 brand-gradient glow rounded-control px-2.5 text-[18px] font-bold text-bg transition-[filter] hover:brightness-110 active:scale-[0.98] sm:h-[46px] sm:w-[132px] sm:justify-center sm:px-0"
+        className="deposit-button flex h-10 items-center gap-2.5 brand-gradient glow rounded-control px-2.5 text-[18px] font-bold text-bg transition-[filter] hover:brightness-110 active:scale-[0.98] sm:h-[46px] sm:w-[132px] sm:justify-center sm:px-0"
         data-testid="deposit-button"
         aria-label="Depositar"
       >

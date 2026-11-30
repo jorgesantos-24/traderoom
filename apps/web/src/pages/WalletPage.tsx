@@ -76,7 +76,7 @@ export function WalletPage() {
           <Card className="relative overflow-hidden p-6">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full bg-[radial-gradient(circle,rgb(255_79_154/0.28),transparent_65%)]"
+              className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full bg-[radial-gradient(circle,var(--glow-soft),transparent_65%)]"
             />
             <dt className="relative flex items-center justify-between gap-2 text-xs font-medium tracking-wide text-muted uppercase">
               Saldo disponível

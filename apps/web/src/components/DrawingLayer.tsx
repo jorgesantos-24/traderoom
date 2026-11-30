@@ -20,6 +20,7 @@ import {
   type XY,
 } from '../lib/drawings';
 import { createMapper, type Mapper } from '../lib/chart-mapper';
+import { chartColors } from '../lib/theme';
 import { formatPrice, pricePrecision } from '../lib/format';
 import type { DrawingState } from '../lib/use-drawings';
 import { cx } from './ui';
@@ -656,7 +657,7 @@ export function DrawingLayer({ hostRef, chartRef, seriesRef, candlesRef, stepRef
       if (rulerRef.current) drawRuler(ctx, m, rulerRef.current);
       const z = zoomRef.current;
       if (z) {
-        ctx.fillStyle = 'rgba(255,95,162,0.14)';
+        ctx.fillStyle = chartColors().zoomArea;
         ctx.fillRect(Math.min(z.a.x, z.b.x), 0, Math.abs(z.b.x - z.a.x), m.h);
       }
       ctx.restore();

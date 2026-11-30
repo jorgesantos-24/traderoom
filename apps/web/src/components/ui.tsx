@@ -9,8 +9,8 @@ const VARIANTS: Record<Variant, string> = {
   primary: 'brand-gradient text-bg glow hover:brightness-110',
   secondary: 'border border-border bg-field text-text hover:border-muted hover:bg-field/70',
   ghost: 'text-muted hover:text-text hover:bg-field',
-  up: 'bg-[linear-gradient(135deg,#3df0b0,#00b383)] text-bg shadow-[0_10px_28px_-12px_var(--color-up)] hover:brightness-110',
-  down: 'bg-[linear-gradient(135deg,#ff7a85,#f0405a)] text-bg shadow-[0_10px_28px_-12px_var(--color-down)] hover:brightness-110',
+  up: 'bg-[linear-gradient(135deg,var(--up-light),var(--up-deep))] text-bg shadow-[0_10px_28px_-12px_var(--color-up)] hover:brightness-110',
+  down: 'bg-[linear-gradient(135deg,var(--down-light),var(--down-deep))] text-bg shadow-[0_10px_28px_-12px_var(--color-down)] hover:brightness-110',
 };
 
 export function Button({
@@ -46,6 +46,26 @@ export function Card({ className, children, ...rest }: { className?: string; chi
     <section {...rest} className={cx('panel rounded-card border border-border', className)}>
       {children}
     </section>
+  );
+}
+
+/** The on/off pill only: the button around it is the switch. */
+export function SwitchPill({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cx(
+        'relative inline-block h-[18px] w-8 shrink-0 rounded-full border transition-colors',
+        on ? 'border-brand bg-brand' : 'border-line bg-field',
+      )}
+    >
+      <span
+        className={cx(
+          'absolute top-[2px] left-[2px] size-3 rounded-full transition-transform',
+          on ? 'translate-x-[14px] bg-bg' : 'bg-soft',
+        )}
+      />
+    </span>
   );
 }
 

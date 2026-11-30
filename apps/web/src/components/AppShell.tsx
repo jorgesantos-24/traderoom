@@ -4,9 +4,10 @@ import { serverClock } from '../lib/clock';
 import { TIME_ZONE } from '../lib/format';
 import { Link, navigate, useLocation } from '../lib/router';
 import { isSoundMuted, setSoundMuted } from '../lib/sound';
+import { useTheme } from '../lib/theme';
 import { HistoryDrawer } from './HistoryDrawer';
 import { AccountSwitcher, DepositButton, ProfileMenu } from './AccountMenu';
-import { cx } from './ui';
+import { cx, SwitchPill } from './ui';
 
 export const SUPPORT_EMAIL = 'support@kydeninvest.com';
 
@@ -161,7 +162,7 @@ export function AppShell({
         {banner}
       </header>
       <div className="relative flex min-h-0 flex-1">
-        <nav aria-label="Principal" className="kd-sidebar relative z-50 hidden w-[74px] shrink-0 flex-col items-stretch md:flex">
+        <nav aria-label="Principal" className="kd-sidebar relative z-50 hidden w-[74px] shrink-0 flex-col items-stretch overflow-y-auto [scrollbar-width:none] md:flex">
           <SideButton
             label="Portfólio total"
             icon="portfolio"
@@ -215,6 +216,7 @@ export function AppShell({
               Admin
             </Link>
           )}
+          <ThemeButton />
         </nav>
         {panel && (
           <aside
@@ -346,6 +348,26 @@ function SideButton({
           </>
         )}
       </span>
+    </button>
+  );
+}
+
+/** Bottom of the sidebar, always in view; phones have it in the profile panel. */
+function ThemeButton() {
+  const { neon, toggle } = useTheme();
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={neon}
+      aria-label="Tema neon"
+      title={neon ? 'Desativar o tema neon' : 'Ativar o tema neon'}
+      onClick={toggle}
+      className="theme-button sticky bottom-0 mt-auto flex h-[66px] w-full shrink-0 flex-col items-center justify-center gap-1.5 border-t border-border text-center text-[9.5px] leading-[1.35] font-medium tracking-[0.02em] text-soft uppercase hover:text-text"
+      data-testid="theme-toggle"
+    >
+      <SwitchPill on={neon} />
+      <span aria-hidden="true">Tema neon</span>
     </button>
   );
 }
