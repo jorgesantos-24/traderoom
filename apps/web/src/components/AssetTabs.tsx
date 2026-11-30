@@ -41,7 +41,7 @@ export function AssetTabs({ assets, tabs, active, onSelect, onClose, onOpen }: P
   const open = tabs.map((s) => bySymbol.get(s)).filter((a): a is AssetView => a !== undefined);
 
   const squareBtn =
-    'flex size-9 shrink-0 items-center justify-center rounded-[4px] border border-[#232c39] text-[#888b8f] transition-colors hover:border-[#3a4352] hover:text-text sm:size-[46px]';
+    'flex size-9 shrink-0 items-center justify-center rounded-[4px] border border-field text-muted transition-colors hover:border-line hover:text-text sm:size-[46px]';
   return (
     <>
       <button
@@ -70,7 +70,7 @@ export function AssetTabs({ assets, tabs, active, onSelect, onClose, onOpen }: P
               key={a.symbol}
               className={cx(
                 'group relative flex h-[44px] shrink-0 items-center rounded-t-[3px] border-b-2 transition-colors md:h-[48px] md:w-[131px]',
-                selected ? 'border-up bg-[#232c39]' : 'border-transparent hover:bg-[#1a2029]',
+                selected ? 'border-brand bg-field' : 'border-transparent hover:bg-surface',
               )}
             >
               <button
@@ -85,7 +85,7 @@ export function AssetTabs({ assets, tabs, active, onSelect, onClose, onOpen }: P
                   <span
                     className={cx(
                       'max-w-[78px] truncate text-[13px] font-bold',
-                      selected ? 'text-text' : 'text-[#c3c6ca] group-hover:text-text',
+                      selected ? 'text-text' : 'text-soft group-hover:text-text',
                     )}
                   >
                     {a.display}

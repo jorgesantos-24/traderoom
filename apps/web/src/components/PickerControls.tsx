@@ -40,7 +40,7 @@ export function StarButton({ on, name, onToggle }: { on: boolean; name: string; 
       onClick={onToggle}
       className={cx(
         'flex size-8 shrink-0 items-center justify-center rounded-control transition-colors hover:bg-field',
-        on ? 'text-[#f5c542]' : 'text-muted hover:text-text',
+        on ? 'text-warn' : 'text-muted hover:text-text',
       )}
     >
       <svg

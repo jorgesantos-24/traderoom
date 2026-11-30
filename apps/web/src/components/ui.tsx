@@ -9,8 +9,8 @@ const VARIANTS: Record<Variant, string> = {
   primary: 'brand-gradient text-bg glow hover:brightness-110',
   secondary: 'border border-border bg-field text-text hover:border-muted hover:bg-field/70',
   ghost: 'text-muted hover:text-text hover:bg-field',
-  up: 'bg-[linear-gradient(135deg,#34d672,#16a34a)] text-bg shadow-[0_10px_28px_-12px_var(--color-up)] hover:brightness-110',
-  down: 'bg-[linear-gradient(135deg,#ff6b5e,#dc2b2b)] text-bg shadow-[0_10px_28px_-12px_var(--color-down)] hover:brightness-110',
+  up: 'bg-[linear-gradient(135deg,#3df0b0,#00b383)] text-bg shadow-[0_10px_28px_-12px_var(--color-up)] hover:brightness-110',
+  down: 'bg-[linear-gradient(135deg,#ff7a85,#f0405a)] text-bg shadow-[0_10px_28px_-12px_var(--color-down)] hover:brightness-110',
 };
 
 export function Button({

@@ -81,7 +81,7 @@ function useNow(stepMs: number): number {
 
 function HelpDot() {
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[10px] text-[#91959c]" fill="currentColor">
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[10px] text-muted" fill="currentColor">
       <path d="M12 1a11 11 0 1 1 0 22 11 11 0 0 1 0-22zm.1 15.2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM12 5C9.7 5 8 6.4 7.9 8.6h2.6c.1-.9.7-1.4 1.6-1.4.9 0 1.5.5 1.5 1.3 0 .7-.3 1-1.3 1.6-1 .7-1.5 1.4-1.4 2.8v.6h2.5v-.5c0-.8.3-1.2 1.3-1.8 1-.7 1.8-1.5 1.8-2.8C16.5 6.4 14.7 5 12 5z" />
     </svg>
   );
@@ -102,7 +102,7 @@ function Steppers({
   downDisabled?: boolean;
 }) {
   const cls =
-    'flex flex-1 items-center justify-center rounded-[2px] bg-[#232c39] text-[15px] leading-none font-bold text-[#91959c] hover:text-text disabled:opacity-40 disabled:hover:text-[#91959c]';
+    'flex flex-1 items-center justify-center rounded-[2px] bg-field text-[15px] leading-none font-bold text-muted hover:text-text disabled:opacity-40 disabled:hover:text-muted';
   return (
     <div className="flex w-[18px] shrink-0 flex-col gap-[2px]">
       <button type="button" aria-label={`Aumentar ${label}`} onClick={onUp} disabled={upDisabled} className={cls}>
@@ -189,13 +189,13 @@ export function OrderPanel({ account, asset, limits, quote, feedStatus, balanceC
         <div className="flex h-[48px] gap-[2px]">
           <label
             htmlFor={`${ids}-stake`}
-            className="flex min-w-0 flex-1 flex-col justify-center rounded-[3px] border border-[#334054] px-2.5 focus-within:border-[#4b5a72]"
+            className="flex min-w-0 flex-1 flex-col justify-center rounded-[3px] border border-line px-2.5 focus-within:border-brand"
           >
-            <span className="flex items-center justify-between text-[12px] leading-none text-[#91959c]">
+            <span className="flex items-center justify-between text-[12px] leading-none text-muted">
               Invest <HelpDot />
             </span>
             <span className="mt-1 flex items-baseline gap-1.5 text-[15px] leading-none">
-              <span className="text-[#91959c]">$</span>
+              <span className="text-muted">$</span>
               <input
                 id={`${ids}-stake`}
                 inputMode="decimal"
@@ -216,10 +216,10 @@ export function OrderPanel({ account, asset, limits, quote, feedStatus, balanceC
             aria-haspopup="listbox"
             aria-expanded={expiryOpen}
             onClick={() => setExpiryOpen((v) => !v)}
-            className="flex min-w-0 flex-1 flex-col justify-center rounded-[3px] bg-[#232c39] px-2.5 text-left hover:bg-[#2a3444]"
+            className="flex min-w-0 flex-1 flex-col justify-center rounded-[3px] bg-field px-2.5 text-left hover:bg-line/60"
             title={`Termina às ${expiryClock(now, durationSec)}`}
           >
-            <span id={`${ids}-time`} className="flex w-full items-center justify-between text-[12px] leading-none text-[#91959c]">
+            <span id={`${ids}-time`} className="flex w-full items-center justify-between text-[12px] leading-none text-muted">
               Expiração <HelpDot />
             </span>
             <span className="mt-1 flex items-center text-[13px] leading-none whitespace-nowrap text-text">
@@ -232,7 +232,7 @@ export function OrderPanel({ account, asset, limits, quote, feedStatus, balanceC
             <ul
               role="listbox"
               aria-labelledby={`${ids}-time`}
-              className="absolute top-0 right-full z-40 mr-2 w-[150px] overflow-hidden rounded-[3px] border border-border bg-[#1b222c] py-1 shadow-2xl"
+              className="absolute top-0 right-full z-40 mr-2 w-[150px] overflow-hidden rounded-[3px] border border-border bg-surface py-1 shadow-2xl"
             >
               {limits.durationsSec.map((sec) => (
                 <li key={sec} role="option" aria-selected={sec === durationSec}>
@@ -243,7 +243,7 @@ export function OrderPanel({ account, asset, limits, quote, feedStatus, balanceC
                       setExpiryOpen(false);
                     }}
                     className={cx(
-                      'flex w-full items-center justify-between px-3 py-2 text-[13px] hover:bg-[#232c39]',
+                      'flex w-full items-center justify-between px-3 py-2 text-[13px] hover:bg-field',
                       sec === durationSec ? 'text-up' : 'text-text',
                     )}
                   >
@@ -280,7 +280,7 @@ export function OrderPanel({ account, asset, limits, quote, feedStatus, balanceC
       <div className="grid min-h-0 grid-cols-2 gap-2 lg:flex lg:flex-1 lg:flex-col lg:gap-[8px]">
         <button
           type="button"
-          className={cx(tradeBtn, 'bg-up')}
+          className={cx(tradeBtn, 'bg-up shadow-[0_0_20px_-4px_var(--color-up)]')}
           disabled={reason !== null || sending !== null}
           aria-busy={sending === 'call' || undefined}
           onClick={() => void place('call')}
@@ -291,7 +291,7 @@ export function OrderPanel({ account, asset, limits, quote, feedStatus, balanceC
         </button>
         <button
           type="button"
-          className={cx(tradeBtn, 'bg-down')}
+          className={cx(tradeBtn, 'bg-down shadow-[0_0_20px_-4px_var(--color-down)]')}
           disabled={reason !== null || sending !== null}
           aria-busy={sending === 'put' || undefined}
           onClick={() => void place('put')}

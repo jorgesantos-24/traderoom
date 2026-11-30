@@ -40,8 +40,8 @@ export function TimeframePicker({
         aria-label={`Intervalo do gráfico: ${value}`}
         onClick={() => setOpen((o) => !o)}
         className={cx(
-          'flex size-[34px] items-center justify-center rounded-[3px] border bg-[#12171e]/80 text-[13px] font-bold hover:border-[#5a616b] hover:text-white',
-          open ? 'border-[#5a616b] text-white' : 'border-[#3a4049] text-[#d5d7da]',
+          'flex size-[34px] items-center justify-center rounded-[3px] border bg-bg/80 text-[13px] font-bold hover:border-brand hover:text-white',
+          open ? 'border-brand text-white' : 'border-line text-soft',
         )}
       >
         {value}

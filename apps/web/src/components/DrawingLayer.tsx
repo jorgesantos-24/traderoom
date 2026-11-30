@@ -656,7 +656,7 @@ export function DrawingLayer({ hostRef, chartRef, seriesRef, candlesRef, stepRef
       if (rulerRef.current) drawRuler(ctx, m, rulerRef.current);
       const z = zoomRef.current;
       if (z) {
-        ctx.fillStyle = 'rgba(0,216,232,0.12)';
+        ctx.fillStyle = 'rgba(255,95,162,0.14)';
         ctx.fillRect(Math.min(z.a.x, z.b.x), 0, Math.abs(z.b.x - z.a.x), m.h);
       }
       ctx.restore();

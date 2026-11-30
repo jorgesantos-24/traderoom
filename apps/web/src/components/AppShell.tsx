@@ -71,14 +71,16 @@ const PANEL_TITLE: Record<Panel, string> = {
 const sideItemCls = (active: boolean) =>
   cx(
     'relative flex h-[78px] w-full flex-col items-center justify-center gap-1.5 px-1 text-center text-[9.5px] leading-[1.35] font-medium tracking-[0.02em] uppercase transition-colors',
-    active ? 'bg-[#1d242f] text-text' : 'text-muted hover:text-text',
+    active
+      ? 'bg-brand/20 text-text shadow-[inset_3px_0_0_var(--color-brand)]'
+      : 'text-soft/80 hover:bg-white/5 hover:text-text',
   );
 
 /** Bottom tab bar on phones. */
 const tabItemCls = (active: boolean) =>
   cx(
     'flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 pt-2 pb-1.5 text-[11px] font-medium',
-    active ? 'text-up' : 'text-muted hover:text-text',
+    active ? 'text-brand' : 'text-muted hover:text-text',
   );
 
 /**
@@ -128,20 +130,20 @@ export function AppShell({
   const isAdmin = pathname.startsWith('/admin');
 
   return (
-    <div className={cx('flex flex-col bg-bg', fullBleed ? 'h-full' : 'min-h-full')}>
+    <div className={cx('flex flex-col', fullBleed ? 'h-full' : 'min-h-full')}>
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-control focus:bg-up focus:px-3 focus:py-2 focus:text-white"
       >
         Pular para o conteúdo
       </a>
-      <header className="sticky top-0 z-30 border-b border-border bg-bg">
+      <header className="neon-edge sticky top-0 z-30 border-b border-border bg-linear-to-r from-bg via-surface to-[#3a1452]">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2 py-1.5 sm:gap-x-3 sm:px-3 md:h-[73px] md:flex-nowrap md:py-0 md:pr-[10px] md:pl-0">
           <Link href="/traderoom" className="flex shrink-0 items-center md:w-[160px] md:pl-[18px]" aria-label="Kyden — início">
             <img src="/brand/kyden-mark.png" alt="" className="size-8 md:size-9" />
             <span className="ml-3 hidden flex-col leading-none md:flex" aria-hidden="true">
-              <span className="text-[13px] font-bold tracking-[0.06em] text-[#9aa0a8]">KYDEN</span>
-              <span className="mt-[2px] text-[4.5px] font-semibold tracking-[0.18em] text-[#6d737b]">FINANCIAL MARKETS</span>
+              <span className="text-[13px] font-bold tracking-[0.06em] text-muted">KYDEN</span>
+              <span className="mt-[2px] text-[4.5px] font-semibold tracking-[0.18em] text-muted">FINANCIAL MARKETS</span>
             </span>
           </Link>
           {/* Phones: wraps to a full-width second row; desktop: next to the logo. */}
@@ -225,7 +227,7 @@ export function AppShell({
                 type="button"
                 aria-label="Fechar painel"
                 onClick={() => setPanel(null)}
-                className="p-1 text-[#aeb2b8] hover:text-text"
+                className="p-1 text-muted hover:text-text"
               >
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="3">
                   <path d="M5 5l14 14M19 5L5 19" />
@@ -369,7 +371,7 @@ function PanelBody({
           <p>Fale com o suporte por e-mail. Atendemos todo dia, a toda hora.</p>
           <a
             href={`mailto:${SUPPORT_EMAIL}`}
-            className="rounded-control bg-[#c14331] px-3 py-2.5 text-center text-xs font-bold text-white uppercase hover:brightness-110"
+            className="rounded-control bg-down px-3 py-2.5 text-center text-xs font-bold text-white uppercase hover:brightness-110"
           >
             Suporte
           </a>
@@ -447,7 +449,7 @@ function StatusFooter() {
 
   return (
     <footer className="hidden h-[36px] shrink-0 items-center gap-3 bg-bg pr-3 pl-3 text-[13px] md:flex">
-      <span className="flex items-center gap-1.5 text-[#c9ccd0]">
+      <span className="flex items-center gap-1.5 text-soft">
         <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[15px]" fill="currentColor">
           <path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm.1 13.6a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zM12 6c-2 0-3.5 1.2-3.6 3.1h2.2c.1-.8.6-1.2 1.4-1.2.8 0 1.3.5 1.3 1.1 0 .6-.3.9-1.1 1.4-.9.6-1.3 1.2-1.2 2.4v.5h2.1v-.4c0-.7.3-1 1.1-1.5.9-.6 1.5-1.3 1.5-2.4C15.7 7.2 14.2 6 12 6z" />
         </svg>
@@ -455,7 +457,7 @@ function StatusFooter() {
           {SUPPORT_EMAIL}
         </a>
       </span>
-      <div className="ml-auto flex items-center gap-5 text-[#9ea2a8]">
+      <div className="ml-auto flex items-center gap-5 text-muted">
         <button
           type="button"
           aria-label={muted ? 'Ligar som' : 'Desligar som'}
@@ -491,8 +493,8 @@ function StatusFooter() {
           </svg>
         </Link>
         <span className="tabular whitespace-nowrap">
-          <span className="text-[#767b82]">HORA ATUAL: </span>
-          <span className="text-text">{clock.text}</span> <span className="text-[#767b82]">{clock.zone}</span>
+          <span className="text-muted">HORA ATUAL: </span>
+          <span className="text-text">{clock.text}</span> <span className="text-muted">{clock.zone}</span>
         </span>
         <button
           type="button"

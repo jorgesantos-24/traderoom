@@ -90,7 +90,7 @@ export function VerificationPage() {
   return (
     <AppShell>
       <div className="mx-auto max-w-3xl">
-        <h1 className="mb-1 text-xl font-semibold">Verificação de conta</h1>
+        <h1 className="display-title mb-1 text-3xl">Verificação de conta</h1>
         <p className="mb-4 text-sm text-muted">
           Para sacar da conta real, confirme sua identidade. A análise é feita pela nossa equipe.
         </p>

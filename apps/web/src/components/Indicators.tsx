@@ -39,7 +39,7 @@ export function IndicatorsButton({ onClick }: { onClick(): void }) {
       title="Indicadores"
       aria-label="Indicadores"
       onClick={onClick}
-      className="flex size-[34px] items-center justify-center rounded-[3px] border border-[#3a4049] bg-[#12171e]/80 text-[#d5d7da] hover:border-[#5a616b] hover:text-white"
+      className="flex size-[34px] items-center justify-center rounded-[3px] border border-line bg-bg/80 text-soft hover:border-brand hover:text-white"
     >
       <svg
         aria-hidden="true"

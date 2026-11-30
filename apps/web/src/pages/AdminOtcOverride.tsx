@@ -74,7 +74,7 @@ export function AdminOtcOverridePage() {
   return (
     <AppShell>
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-xl font-semibold">Intervenção no preço OTC</h1>
+        <h1 className="display-title text-3xl">Intervenção no preço OTC</h1>
         <Link href="/admin" className="text-sm text-muted hover:text-text">
           ← Voltar ao admin
         </Link>

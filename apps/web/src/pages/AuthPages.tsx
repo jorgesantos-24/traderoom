@@ -49,74 +49,10 @@ const HIGHLIGHTS: Array<{ title: string; text: string; icon: ReactNode }> = [
   },
 ];
 
-/** Decorative rising chart with candles behind it; it draws itself once. */
-function HeroChart() {
-  const candles = [
-    [40, 150, 175, 135, 185],
-    [80, 160, 140, 130, 168],
-    [120, 140, 150, 125, 158],
-    [160, 150, 118, 108, 156],
-    [200, 120, 128, 104, 134],
-    [240, 126, 96, 88, 130],
-    [280, 98, 104, 84, 112],
-    [320, 104, 72, 64, 108],
-    [360, 74, 60, 50, 82],
-    [400, 62, 40, 30, 66],
-  ] as const;
-  return (
-    <svg viewBox="0 0 440 210" className="h-auto w-full" aria-hidden="true">
-      <defs>
-        <linearGradient id="hero-area" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--color-brand)" stopOpacity="0.28" />
-          <stop offset="1" stopColor="var(--color-brand)" stopOpacity="0" />
-        </linearGradient>
-        <linearGradient id="hero-stroke" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="var(--color-brand-2)" />
-          <stop offset="1" stopColor="var(--color-brand)" />
-        </linearGradient>
-      </defs>
-      {[50, 100, 150].map((y) => (
-        <line key={y} x1="0" x2="440" y1={y} y2={y} stroke="rgb(255 255 255 / 0.05)" strokeDasharray="3 6" />
-      ))}
-      {candles.map(([x, open, close, high, low]) => {
-        const up = close < open;
-        return (
-          <g key={x} opacity="0.55">
-            <line x1={x} x2={x} y1={high} y2={low} stroke={up ? 'var(--color-up)' : 'var(--color-down)'} strokeWidth="1.5" />
-            <rect
-              x={x - 6}
-              y={Math.min(open, close)}
-              width="12"
-              height={Math.max(3, Math.abs(open - close))}
-              rx="2"
-              fill={up ? 'var(--color-up)' : 'var(--color-down)'}
-            />
-          </g>
-        );
-      })}
-      <path
-        d="M0 175 L40 165 L80 150 L120 145 L160 125 L200 125 L240 100 L280 100 L320 75 L360 64 L400 46 L440 30 L440 210 L0 210 Z"
-        fill="url(#hero-area)"
-      />
-      <path
-        className="hero-line"
-        d="M0 175 L40 165 L80 150 L120 145 L160 125 L200 125 L240 100 L280 100 L320 75 L360 64 L400 46 L440 30"
-        fill="none"
-        stroke="url(#hero-stroke)"
-        strokeWidth="3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle className="hero-dot" cx="436" cy="31" r="5" fill="var(--color-brand)" />
-      <circle cx="436" cy="31" r="3" fill="#fff" />
-    </svg>
-  );
-}
-
 /** Left half on large screens: the brand, a headline and what the platform offers. */
 function AuthHero() {
   return (
-    <aside className="relative hidden h-dvh min-h-[560px] flex-col justify-between gap-6 overflow-hidden border-r border-border px-10 py-8 lg:sticky lg:top-0 lg:flex xl:px-14 xl:py-10">
+    <aside className="relative hidden h-dvh min-h-[560px] flex-col justify-between gap-6 overflow-hidden px-10 py-8 lg:sticky lg:top-0 lg:flex xl:px-14 xl:py-10">
       <img src="/brand/kyden-logo.png" alt="Kyden Financial Markets" className="relative h-10 w-auto self-start xl:h-12" />
       <div className="relative max-w-xl">
         <p className="fade-up mb-4 inline-flex items-center gap-2 rounded-full border border-brand/25 bg-brand/[0.08] px-3 py-1 text-xs font-medium text-brand">
@@ -124,30 +60,27 @@ function AuthHero() {
           Mercados abertos agora
         </p>
         <h2
-          className="fade-up text-4xl leading-[1.08] font-bold tracking-tight [@media(min-height:820px)]:xl:text-5xl"
+          className="display-title fade-up text-5xl leading-[1.12] [@media(min-height:880px)]:xl:text-6xl"
           style={{ animationDelay: '80ms' }}
         >
           Opere os mercados com <span className="text-gradient">velocidade de verdade.</span>
         </h2>
-        <p className="fade-up mt-4 max-w-md text-base text-muted" style={{ animationDelay: '160ms' }}>
+        <p className="fade-up mt-4 max-w-md text-base text-soft" style={{ animationDelay: '160ms' }}>
           Ordens em segundos, gráficos ao vivo e dinheiro entrando e saindo por Pix.
         </p>
-        <div
-          className="panel fade-up mt-6 max-w-md rounded-card border border-border p-4 [@media(max-height:700px)]:max-w-sm"
+        {/* The K takes the height the rest of the column leaves free, so everything fits. */}
+        <img
+          src="/theme/kyden-k.webp"
+          alt=""
+          className="fade-up mt-4 h-[min(100dvh-505px,240px)] w-auto [@media(min-height:880px)]:h-[min(100dvh-600px,280px)] drop-shadow-[0_16px_40px_rgb(10_0_30/0.8)]"
           style={{ animationDelay: '240ms' }}
-        >
-          <div className="mb-2 flex items-center justify-between text-xs">
-            <span className="font-semibold text-text">BTC/USDT</span>
-            <span className="rounded-full bg-up/15 px-2 py-0.5 font-semibold text-up">▲ Alta</span>
-          </div>
-          <HeroChart />
-        </div>
+        />
       </div>
       <ul className="relative grid grid-cols-3 gap-3">
         {HIGHLIGHTS.map((h, i) => (
           <li
             key={h.title}
-            className="fade-up rounded-control border border-border bg-surface/60 p-3"
+            className="fade-up rounded-control border border-border bg-surface/85 p-3"
             style={{ animationDelay: `${320 + i * 80}ms` }}
           >
             <svg
@@ -180,18 +113,19 @@ function AuthLayout({ title, subtitle, children, footer }: { title: string; subt
       <AuthHero />
       <main className="relative flex items-center justify-center px-4 py-10 sm:px-8">
         <div className="w-full max-w-[400px]">
-          <div className="mb-8 flex items-center justify-center lg:hidden">
-            <img src="/brand/kyden-logo.png" alt="Kyden Financial Markets" className="h-12 w-auto" />
+          <div className="mb-6 flex flex-col items-center justify-center gap-3 lg:hidden">
+            <img src="/theme/kyden-k.webp" alt="" className="h-28 w-auto" />
+            <img src="/brand/kyden-logo.png" alt="Kyden Financial Markets" className="h-10 w-auto" />
           </div>
           <Card className="fade-up p-6 sm:p-8">
-            <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold tracking-tight outline-none">
+            <h1 ref={headingRef} tabIndex={-1} className="display-title text-3xl outline-none">
               {title}
             </h1>
             {subtitle && <p className="mt-1.5 text-sm text-muted">{subtitle}</p>}
             <div className="mt-6">{children}</div>
           </Card>
-          {footer && <div className="mt-5 text-center text-sm text-muted">{footer}</div>}
-          <p className="mt-8 text-center text-[11px] leading-relaxed text-muted/70">
+          {footer && <div className="mt-5 rounded-control bg-bg/75 px-3 py-2 text-center text-sm text-soft">{footer}</div>}
+          <p className="mt-4 rounded-control bg-bg/75 px-3 py-2 text-center text-[11px] leading-relaxed text-soft">
             Negociar envolve risco. Opere apenas com valores que você pode perder.
           </p>
         </div>

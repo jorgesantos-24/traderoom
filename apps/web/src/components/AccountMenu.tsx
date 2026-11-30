@@ -222,7 +222,7 @@ function Avatar({ name, size }: { name: string; size: 'sm' | 'lg' }) {
     <span
       aria-hidden="true"
       className={cx(
-        'flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand/80 to-[#2962ff] font-bold text-bg',
+        'flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand/80 to-brand-2 font-bold text-bg',
         size === 'sm' ? 'size-9 text-sm md:size-[46px] md:text-base' : 'size-16 text-xl ring-2 ring-warn ring-offset-2 ring-offset-surface',
       )}
     >
@@ -316,7 +316,7 @@ export function ProfileMenu({
         data-testid="profile-button"
       >
         <Avatar name={user.name} size="sm" />
-        <svg aria-hidden="true" viewBox="0 0 10 6" className="hidden h-[6px] w-[10px] text-[#91959c] sm:block" fill="currentColor">
+        <svg aria-hidden="true" viewBox="0 0 10 6" className="hidden h-[6px] w-[10px] text-muted sm:block" fill="currentColor">
           <path d="M0 0h10L5 6z" />
         </svg>
       </button>
@@ -493,7 +493,7 @@ export function DepositButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex h-10 items-center gap-2.5 rounded-[3px] border border-up px-2.5 text-[20px] font-normal text-up transition-colors hover:bg-up/10 active:scale-[0.98] sm:h-[46px] sm:w-[132px] sm:justify-center sm:px-0"
+        className="flex h-10 items-center gap-2.5 brand-gradient glow rounded-control px-2.5 text-[18px] font-bold text-bg transition-[filter] hover:brightness-110 active:scale-[0.98] sm:h-[46px] sm:w-[132px] sm:justify-center sm:px-0"
         data-testid="deposit-button"
         aria-label="Depositar"
       >

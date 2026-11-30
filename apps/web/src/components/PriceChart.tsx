@@ -34,13 +34,13 @@ import { DrawingToolbar } from './DrawingToolbar';
 import { cx, ErrorState, LoadingState } from './ui';
 
 const COLORS = {
-  grid: 'rgba(255,255,255,0.1)',
-  border: '#242d3c',
-  text: '#c4c6c9',
-  up: '#00b535',
-  down: '#d74a37',
-  warn: '#f5a524',
-  brand: '#00d8e8',
+  grid: 'rgba(214,160,255,0.11)',
+  border: '#4a2b73',
+  text: '#e6d8f3',
+  up: '#00b383',
+  down: '#f0405a',
+  warn: '#ffc24d',
+  brand: '#ff5fa2',
 };
 
 export type ChartType = 'line' | 'candles';
@@ -165,13 +165,13 @@ export function PriceChart({ symbol, display, interval, orders, results, toolbar
     const chart = createChart(el, {
       autoSize: true,
       layout: {
-        // Transparent: the black panel with the world map shows through (see .chart-map).
+        // Transparent: the neon backdrop shows through (see .chart-map).
         background: { type: ColorType.Solid, color: 'transparent' },
         textColor: COLORS.text,
         fontFamily: "'Inter Variable', system-ui, sans-serif",
         attributionLogo: false,
         // Oscillator panes: thin divider, draggable to resize.
-        panes: { separatorColor: COLORS.border, separatorHoverColor: 'rgba(0,216,232,0.35)', enableResize: true },
+        panes: { separatorColor: COLORS.border, separatorHoverColor: 'rgba(255,95,162,0.4)', enableResize: true },
       },
       grid: {
         vertLines: { color: COLORS.grid },
@@ -646,7 +646,7 @@ export function PriceChart({ symbol, display, interval, orders, results, toolbar
   const bubbles = useMemo(() => resultBubbles(results, symbol), [results, symbol]);
 
   const toolBtn =
-    'flex size-[34px] items-center justify-center rounded-[3px] border border-[#3a4049] bg-[#12171e]/80 text-[13px] font-bold text-[#d5d7da] hover:border-[#5a616b] hover:text-white';
+    'flex size-[34px] items-center justify-center rounded-[3px] border border-line bg-bg/80 text-[13px] font-bold text-soft hover:border-brand hover:text-white';
   return (
     <div className="flex h-full min-h-[220px] lg:min-h-[320px]">
       <div ref={hostRef} className="chart-map relative min-w-0 flex-1 overflow-hidden">
@@ -681,7 +681,7 @@ export function PriceChart({ symbol, display, interval, orders, results, toolbar
           <div className="relative hidden sm:block">
             <button
               type="button"
-              className={cx(toolBtn, drawOpen && 'border-[#5a616b] text-white')}
+              className={cx(toolBtn, drawOpen && 'border-brand text-white')}
               aria-label="Ferramentas de desenho"
               aria-expanded={drawOpen}
               title="Desenhar"
@@ -692,7 +692,7 @@ export function PriceChart({ symbol, display, interval, orders, results, toolbar
               </svg>
             </button>
             {drawOpen && (
-              <div className="absolute bottom-0 left-full ml-2 rounded-[3px] border border-[#3a4049] bg-[#12171e] px-1">
+              <div className="absolute bottom-0 left-full ml-2 rounded-[3px] border border-line bg-bg px-1">
                 <DrawingToolbar
                   state={drawings}
                   onClearAll={() => {
@@ -711,7 +711,7 @@ export function PriceChart({ symbol, display, interval, orders, results, toolbar
           </div>
           <div ref={deadlineRef} className="invisible absolute top-0 bottom-[28px] left-0 w-0">
             <div className="absolute top-[14px] right-[6px] flex items-center gap-1.5 whitespace-nowrap">
-              <span className="text-right text-[9.5px] leading-[1.15] font-medium text-[#d5d7da] uppercase">
+              <span className="text-right text-[9.5px] leading-[1.15] font-medium text-soft uppercase">
                 Hora de
                 <br />
                 compra
@@ -721,7 +721,7 @@ export function PriceChart({ symbol, display, interval, orders, results, toolbar
           </div>
           <div
             ref={tagRef}
-            className="invisible absolute top-0 left-0 flex h-[26px] items-center justify-center bg-[#cfd0d2] pr-1 pl-[13px] leading-none whitespace-nowrap text-[#3b4048] [clip-path:polygon(9px_0,100%_0,100%_100%,9px_100%,0_50%)]"
+            className="invisible absolute top-0 left-0 flex h-[26px] items-center justify-center bg-soft pr-1 pl-[13px] leading-none whitespace-nowrap text-bg [clip-path:polygon(9px_0,100%_0,100%_100%,9px_100%,0_50%)]"
           >
             <span ref={tagPriceRef} className="tabular text-[12px]" />
             <span ref={tagTimeRef} className="tabular text-[15px] font-bold" />

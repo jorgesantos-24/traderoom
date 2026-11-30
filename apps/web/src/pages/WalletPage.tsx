@@ -49,7 +49,7 @@ export function WalletPage() {
     <AppShell>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Carteira</h1>
+          <h1 className="display-title text-3xl">Carteira</h1>
           <p className="text-sm text-muted">Seu saldo, depósitos, saques e tudo o que movimentou a conta.</p>
         </div>
         <span
@@ -76,7 +76,7 @@ export function WalletPage() {
           <Card className="relative overflow-hidden p-6">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full bg-[radial-gradient(circle,rgb(0_216_232/0.22),transparent_65%)]"
+              className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full bg-[radial-gradient(circle,rgb(255_79_154/0.28),transparent_65%)]"
             />
             <dt className="relative flex items-center justify-between gap-2 text-xs font-medium tracking-wide text-muted uppercase">
               Saldo disponível

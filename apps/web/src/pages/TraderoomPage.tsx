@@ -172,7 +172,7 @@ function Traderoom({ assets, limits }: { assets: AssetView[]; limits: OrderLimit
               toolbarTop={<TimeframePicker value={interval} options={TIMEFRAMES} onChange={setTimeframe} />}
             />
           </div>
-          <div className="shrink-0 px-2 pb-2 lg:w-[128px] lg:pt-[9px] lg:pr-[10px] lg:pb-[12px] lg:pl-[10px]">
+          <div className="shrink-0 bg-bg/85 px-2 pt-2 pb-2 lg:w-[128px] lg:pt-[9px] lg:pr-[10px] lg:pb-[12px] lg:pl-[10px]">
             <OrderPanel
               account={account}
               asset={asset}
@@ -202,7 +202,7 @@ function Traderoom({ assets, limits }: { assets: AssetView[]; limits: OrderLimit
             aria-expanded={positionsOpen}
             aria-controls="positions"
             onClick={() => setPositionsOpen((v) => !v)}
-            className="flex items-center gap-2 text-[#91959c] hover:text-text"
+            className="flex items-center gap-2 text-muted hover:text-text"
           >
             {positionsOpen ? 'Ocultar posições' : 'Exibir posições'}
             <svg

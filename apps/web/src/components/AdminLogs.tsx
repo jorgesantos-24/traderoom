@@ -117,7 +117,7 @@ export function LogsTab() {
   const chip = (on: boolean) =>
     cx(
       'shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition-colors',
-      on ? 'border-brand bg-brand/10 text-brand' : 'border-border text-muted hover:border-[#3a4352] hover:text-text',
+      on ? 'border-brand bg-brand/10 text-brand' : 'border-border text-muted hover:border-line hover:text-text',
     );
 
   return (
@@ -243,7 +243,7 @@ function ActivityRow({ e, fresh, showAccount }: { e: AdminActivityView; fresh: b
           {fresh && <span className="rounded bg-brand/15 px-1.5 py-0.5 text-[10px] font-bold text-brand uppercase">novo</span>}
         </div>
         <div className="truncate text-sm text-muted">
-          <span className="text-[#c3c6ca]">{e.userName}</span> · {e.userEmail}
+          <span className="text-soft">{e.userName}</span> · {e.userEmail}
         </div>
         {e.note && e.kind !== 'stake' && e.kind !== 'payout' && <div className="mt-0.5 text-xs text-muted">{e.note}</div>}
       </div>

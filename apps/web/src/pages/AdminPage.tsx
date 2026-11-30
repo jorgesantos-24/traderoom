@@ -84,7 +84,7 @@ export function AdminPage() {
   return (
     <AppShell>
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-xl font-semibold">Administração</h1>
+        <h1 className="display-title text-3xl">Administração</h1>
         <Link href="/admin/otc-override" className="text-sm font-medium text-brand hover:underline">
           Intervenção no preço OTC →
         </Link>
@@ -616,7 +616,7 @@ function AssetRow({ asset, onSaved }: { asset: AdminAssetView; onSaved(a: AdminA
       </td>
       <td className="px-4 py-2">
         <label className="inline-flex cursor-pointer items-center gap-2">
-          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="size-4 accent-[#00D8E8]" />
+          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="size-4 accent-brand" />
           <span>{enabled ? 'Sim' : 'Não'}</span>
           <span className="sr-only">— {asset.display} disponível para negociação</span>
         </label>

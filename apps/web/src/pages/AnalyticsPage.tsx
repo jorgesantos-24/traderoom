@@ -111,7 +111,7 @@ export function AnalyticsPage() {
     <AppShell>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Análises de operações</h1>
+          <h1 className="display-title text-3xl">Análises de operações</h1>
           <p className="mt-1 text-sm text-muted">Seus resultados no período escolhido. Operações em andamento entram quando encerram.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

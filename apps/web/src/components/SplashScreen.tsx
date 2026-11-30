@@ -8,7 +8,7 @@ import { cx } from './ui';
 const MIN_MS = 2200;
 const FADE_MS = 450;
 
-/** Branded full-screen loader: logo in a spinning ring, a chart line drawing itself, a progress bar. */
+/** Branded full-screen loader: the sunset K in a spinning ring, a chart line drawing itself, a progress bar. */
 export function SplashScreen({
   message,
   progress,
@@ -32,22 +32,19 @@ export function SplashScreen({
       data-testid="splash"
     >
       <div className="auth-backdrop" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgb(21_8_40/0.88),rgb(21_8_40/0.45)_60%,transparent)]" />
       <div className="relative flex flex-col items-center text-center">
-        <div className="relative size-32">
+        <div className="relative mb-6 size-40">
           <div className="splash-ring absolute inset-0 rounded-full" />
           <div className="absolute inset-[6px] rounded-full bg-bg" />
-          <div className="splash-glow absolute inset-6 rounded-full" />
-          <img
-            src="/brand/kyden-mark.png"
-            alt=""
-            className="absolute inset-[30px] rounded-2xl shadow-[0_10px_30px_-10px_rgb(0_216_232/0.7)]"
-          />
+          <div className="splash-glow absolute inset-8 rounded-full" />
+          <img src="/theme/kyden-k.webp" alt="" className="absolute inset-[28px] size-[104px] object-contain" />
         </div>
 
-        <img src="/brand/kyden-logo.png" alt="Kyden" className="fade-up mt-8 h-10 w-auto" />
+        <img src="/brand/kyden-logo.png" alt="Kyden" className="fade-up h-10 w-auto" />
 
         {greeting && (
-          <p className="fade-up mt-5 text-lg font-semibold text-text" style={{ animationDelay: '150ms' }}>
+          <p className="fade-up mt-3 text-lg font-semibold text-text" style={{ animationDelay: '150ms' }}>
             {greeting}
           </p>
         )}
@@ -84,7 +81,7 @@ export function SplashScreen({
           <span className="fade-up inline-block">{message}</span>
         </p>
       </div>
-      <p className="absolute bottom-6 text-xs text-muted/70">Conexão segura · Dados em tempo real</p>
+      <p className="absolute bottom-6 text-xs text-soft">Conexão segura · Dados em tempo real</p>
     </div>
   );
 }

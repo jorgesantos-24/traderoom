@@ -105,8 +105,6 @@ export const FIB_COLORS = ['#89898d', '#ef6049', '#f5a524', '#4fa65b', '#00d8e8'
 /** Price of a Fibonacci level between the two anchor points (level 0 at the second point, as on TradingView). */
 export const fibPrice = (a: Pt, b: Pt, level: number): number => b.p + (a.p - b.p) * level;
 
-export const EMOJIS = ['🚀', '🔥', '💰', '📈', '📉', '👍', '👎', '⭐', '⚠️', '✅', '❌', '🎯', '💎', '🐂', '🐻', '😀'] as const;
-
 // ---- geometry (screen space) ----
 
 export interface XY {
