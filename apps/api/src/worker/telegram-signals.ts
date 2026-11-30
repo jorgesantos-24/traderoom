@@ -478,7 +478,9 @@ export const SIGNAL_DEFAULTS = {
  * next entry on the next whole minute at least 2 minutes after the previous result. No weekly posts.
  */
 export const M1_ROOM = {
-  chatId: '-1005834877864',
+  // Off since 2026-11-30: the operations are moving to another chat (the old channel was -1005834877864). Set the
+  // new chat's id here, with the bot as an admin there, to turn the room back on.
+  chatId: null as string | null,
   options: {
     ...SIGNAL_DEFAULTS,
     room: 'm1',
