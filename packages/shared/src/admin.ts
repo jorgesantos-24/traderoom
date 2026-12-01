@@ -271,6 +271,9 @@ export interface HousePeriodResult {
   depositsCount: number;
   withdrawalsCents: number;
   withdrawalsCount: number;
+  /** Clients in profit and at a loss in the period (settled orders), biggest amount first. */
+  topWinners: HouseClientResult[];
+  topLosers: HouseClientResult[];
 }
 
 export interface HouseDay {
@@ -301,7 +304,4 @@ export interface AdminResultsResponse {
   openNow: { orders: number; stakeCents: number; maxPayoutCents: number };
   /** Last 30 days, oldest first, every day present. */
   daily: HouseDay[];
-  /** This month: clients who won the most, and who lost the most. */
-  topWinners: HouseClientResult[];
-  topLosers: HouseClientResult[];
 }

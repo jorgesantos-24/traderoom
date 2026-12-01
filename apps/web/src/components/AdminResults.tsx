@@ -5,12 +5,14 @@ import { formatMoney, formatSignedMoney, formatTime, TIME_ZONE } from '../lib/fo
 import { Card, cx, ErrorState, LoadingState } from './ui';
 
 const REFRESH_MS = 30_000;
+/** Clients shown in each list before "Ver mais". */
+const SHORT_LIST = 10;
 
 type PeriodKey = 'today' | 'week' | 'month';
-const PERIODS: Array<{ id: PeriodKey; label: string; long: string }> = [
-  { id: 'today', label: 'Hoje', long: 'de hoje' },
-  { id: 'week', label: 'Semana', long: 'desta semana' },
-  { id: 'month', label: 'Mês', long: 'deste mês' },
+const PERIODS: Array<{ id: PeriodKey; label: string; long: string; when: string }> = [
+  { id: 'today', label: 'Hoje', long: 'de hoje', when: 'hoje' },
+  { id: 'week', label: 'Semana', long: 'desta semana', when: 'nesta semana' },
+  { id: 'month', label: 'Mês', long: 'deste mês', when: 'neste mês' },
 ];
 
 type State = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; data: AdminResultsResponse };
@@ -132,6 +134,23 @@ export function ResultsTab() {
         />
       </div>
 
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <ClientList
+          key={`losers-${period}`}
+          title={`Quem mais perdeu (${meta.label.toLowerCase()})`}
+          hint="A casa ganhou deles. Do maior prejuízo para o menor."
+          rows={p.topLosers}
+          empty={`Nenhum cliente no prejuízo ${meta.when}.`}
+        />
+        <ClientList
+          key={`winners-${period}`}
+          title={`Quem mais ganhou (${meta.label.toLowerCase()})`}
+          hint="A casa perdeu para eles. Do maior lucro para o menor."
+          rows={p.topWinners}
+          empty={`Nenhum cliente no lucro ${meta.when}.`}
+        />
+      </div>
+
       <Compare d={d} active={period} onPick={setPeriod} />
 
       <Card className="p-4">
@@ -144,20 +163,6 @@ export function ResultsTab() {
         <DailyBars days={d.daily} />
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <ClientList
-          title="Clientes que mais ganharam (mês)"
-          hint="A casa perdeu para eles."
-          rows={d.topWinners}
-          empty="Nenhum cliente no lucro este mês."
-        />
-        <ClientList
-          title="Clientes que mais perderam (mês)"
-          hint="A casa ganhou deles."
-          rows={d.topLosers}
-          empty="Nenhum cliente no prejuízo este mês."
-        />
-      </div>
     </div>
   );
 }
@@ -319,6 +324,8 @@ function DailyBars({ days }: { days: HouseDay[] }) {
 }
 
 function ClientList({ title, hint, rows, empty }: { title: string; hint: string; rows: HouseClientResult[]; empty: string }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? rows : rows.slice(0, SHORT_LIST);
   return (
     <Card>
       <div className="border-b border-border px-4 py-3">
@@ -329,19 +336,29 @@ function ClientList({ title, hint, rows, empty }: { title: string; hint: string;
         <p className="px-4 py-6 text-center text-sm text-muted">{empty}</p>
       ) : (
         <ol className="divide-y divide-border">
-          {rows.map((r, i) => (
+          {shown.map((r, i) => (
             <li key={r.userId} className="flex items-center gap-3 px-4 py-2.5">
               <span className="tabular w-5 text-right text-xs text-muted">{i + 1}</span>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-semibold text-text">{r.name}</div>
                 <div className="truncate text-xs text-muted">
-                  {r.email} · {r.entries} entradas · {formatMoney(r.volumeCents)}
+                  {r.email} · {r.entries} {r.entries === 1 ? 'entrada' : 'entradas'} · {formatMoney(r.volumeCents)}
                 </div>
               </div>
               <span className={cx('tabular shrink-0 text-sm font-bold', tone(r.netCents))}>{formatSignedMoney(r.netCents)}</span>
             </li>
           ))}
         </ol>
+      )}
+      {rows.length > SHORT_LIST && (
+        <button
+          type="button"
+          aria-expanded={all}
+          onClick={() => setAll((v) => !v)}
+          className="w-full border-t border-border px-4 py-2.5 text-sm font-semibold text-brand hover:bg-field/60"
+        >
+          {all ? 'Ver menos' : `Ver mais ${rows.length - SHORT_LIST}`}
+        </button>
       )}
     </Card>
   );

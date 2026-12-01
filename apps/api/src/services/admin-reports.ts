@@ -75,6 +75,7 @@ interface PeriodRow {
 }
 
 interface ClientRow {
+  key: PeriodRow['key'];
   user_id: string;
   name: string;
   email: string;
@@ -91,6 +92,9 @@ const toClient = (r: ClientRow): HouseClientResult => ({
   volumeCents: Number(r.volume),
   netCents: Number(r.net),
 });
+
+/** Longest winners/losers list sent per period. */
+const TOP_CLIENTS = 100;
 
 /** Period starts in the zone `$1`: today, this week (Monday) and this month. */
 const PERIODS = `periods(key, start) as (
@@ -170,7 +174,7 @@ export function createAdminReportsService(pool: pg.Pool): AdminReportsService {
         `users ${alias} on ${alias}.role = 'user' and lower(${alias}.email::text) <> all(${h}::text[])`;
       const clientOrders = (h: string) => `orders o join ${client('u', h)} and u.id = o.user_id`;
       const hidden = HIDDEN_FROM_RESULTS;
-      const [periods, open, daily, winners, losers] = await Promise.all([
+      const [periods, open, daily, clients] = await Promise.all([
         pool.query<PeriodRow>(
           `with ${PERIODS}
            select p.key,
@@ -222,19 +226,27 @@ export function createAdminReportsService(pool: pg.Pool): AdminReportsService {
             order by days.d`,
           [tz, hidden],
         ),
-        ...(['desc', 'asc'] as const).map((dir) =>
-          pool.query<ClientRow>(
-            `select o.user_id, u.name, u.email::text as email, count(*)::int as entries,
-                    sum(o.stake_cents)::text as volume, sum(-(${HOUSE}))::text as net
-               from ${clientOrders('$2')}
+        pool.query<ClientRow>(
+          `with ${PERIODS},
+           nets as (
+             select p.key, o.user_id, u.name, u.email::text as email, count(*)::int as entries,
+                    sum(o.stake_cents) as volume, sum(-(${HOUSE})) as net
+               from periods p
+               join orders o on o.opens_at >= p.start
+               join ${client('u', '$2')} and u.id = o.user_id
               where o.account = 'real' and o.status <> 'open'
-                and o.opens_at >= date_trunc('month', now() at time zone $1) at time zone $1
-              group by o.user_id, u.name, u.email
-             having sum(-(${HOUSE})) ${dir === 'desc' ? '> 0' : '< 0'}
-              order by sum(-(${HOUSE})) ${dir}
-              limit 10`,
-            [tz, hidden],
-          ),
+              group by p.key, o.user_id, u.name, u.email
+           ),
+           ranked as (
+             select *, row_number() over (partition by key, net > 0 order by abs(net) desc, user_id) as rank
+               from nets
+              where net <> 0
+           )
+           select key, user_id, name, email, entries, volume::text as volume, net::text as net
+             from ranked
+            where rank <= $3
+            order by key, rank`,
+          [tz, hidden, TOP_CLIENTS],
         ),
       ]);
 
@@ -242,6 +254,7 @@ export function createAdminReportsService(pool: pg.Pool): AdminReportsService {
         const r = periods.rows.find((p) => p.key === key);
         const collected = Number(r?.collected ?? 0);
         const paid = Number(r?.paid ?? 0);
+        const ranked = clients.rows.filter((c) => c.key === key).map(toClient);
         return {
           entries: r?.entries ?? 0,
           traders: r?.traders ?? 0,
@@ -257,6 +270,8 @@ export function createAdminReportsService(pool: pg.Pool): AdminReportsService {
           depositsCount: r?.deposits_count ?? 0,
           withdrawalsCents: Number(r?.withdrawals ?? 0),
           withdrawalsCount: r?.withdrawals_count ?? 0,
+          topWinners: ranked.filter((c) => c.netCents > 0),
+          topLosers: ranked.filter((c) => c.netCents < 0),
         };
       };
       const o = open.rows[0];
@@ -268,8 +283,6 @@ export function createAdminReportsService(pool: pg.Pool): AdminReportsService {
         month: period('month'),
         openNow: { orders: o?.orders ?? 0, stakeCents: Number(o?.stake ?? 0), maxPayoutCents: Number(o?.max_payout ?? 0) },
         daily: daily.rows.map((r) => ({ day: r.day, entries: r.entries, volumeCents: Number(r.volume), houseCents: Number(r.house) })),
-        topWinners: (winners?.rows ?? []).map(toClient),
-        topLosers: (losers?.rows ?? []).map(toClient),
       };
     },
   };

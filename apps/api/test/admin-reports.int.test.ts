@@ -30,7 +30,7 @@ async function newUser(name: string, role: 'user' | 'admin' = 'user'): Promise<s
   return rows[0]!.id;
 }
 
-async function order(user: string, status: 'open' | 'won' | 'lost', stake: number, account: 'real' | 'demo' = 'real'): Promise<void> {
+async function order(user: string, status: 'open' | 'won' | 'lost', stake: number, account: 'real' | 'demo' = 'real'): Promise<string> {
   const { rows } = await pool.query<{ id: string }>(
     `insert into orders (user_id, asset_id, direction, stake_cents, payout_pct, duration_sec, open_price, status, expires_at, idempotency_key, account)
      values ($1, $2, 'call', $3, 85, 60, 1, $4, now() + interval '1 minute', $5, $6) returning id`,
@@ -51,6 +51,7 @@ async function order(user: string, status: 'open' | 'won' | 'lost', stake: numbe
       account,
     ]);
   }
+  return id;
 }
 
 beforeAll(async () => {
@@ -113,9 +114,48 @@ describe('admin reports', () => {
     expect(after.openNow.maxPayoutCents - before.openNow.maxPayoutCents).toBe(170);
     expect(after.daily).toHaveLength(30);
     expect(after.daily.at(-1)!.houseCents - before.daily.at(-1)!.houseCents).toBe(-633);
-    expect(after.topWinners.find((c) => c.userId === ana)).toMatchObject({ entries: 2, netCents: 1133 });
-    expect(after.topLosers.find((c) => c.userId === bruno)).toMatchObject({ entries: 1, netCents: -500 });
-    expect([...after.topWinners, ...after.topLosers].some((c) => c.userId === admin)).toBe(false);
+    for (const key of ['today', 'week', 'month'] as const) {
+      const { topWinners, topLosers } = after[key];
+      expect(topWinners.find((c) => c.userId === ana)).toMatchObject({ entries: 2, netCents: 1133 });
+      expect(topLosers.find((c) => c.userId === bruno)).toMatchObject({ entries: 1, netCents: -500 });
+      expect([...topWinners, ...topLosers].some((c) => c.userId === admin)).toBe(false);
+    }
+  });
+
+  it('ranks winners and losers inside each period, biggest amount first', async () => {
+    const caio = await newUser('Caio');
+    const duda = await newUser('Duda');
+    await order(caio, 'won', 1_000_000); // today: +850000
+    await order(duda, 'lost', 900_000); // today: -900000
+    const eva = await newUser('Eva');
+    await order(eva, 'lost', 950_000); // today: -950000, the biggest loss
+    // Caio's old loss is outside "today", but inside the week and/or month depending on the date.
+    const old = await order(caio, 'lost', 2_000_000);
+    const { rows } = await pool.query<{ day: boolean; week: boolean; month: boolean }>(
+      `with moved as (
+         update orders set opens_at = date_trunc('day', now() at time zone $2) at time zone $2 - interval '1 second'
+          where id = $1 returning opens_at
+       )
+       select opens_at >= date_trunc('day', now() at time zone $2) at time zone $2 as day,
+              opens_at >= date_trunc('week', now() at time zone $2) at time zone $2 as week,
+              opens_at >= date_trunc('month', now() at time zone $2) at time zone $2 as month
+         from moved`,
+      [old, TZ],
+    );
+    const inside = { today: rows[0]!.day, week: rows[0]!.week, month: rows[0]!.month };
+    expect(inside.today).toBe(false);
+
+    const res = await svc.results(TZ);
+    for (const key of ['today', 'week', 'month'] as const) {
+      const { topWinners, topLosers } = res[key];
+      const net = [...topWinners, ...topLosers].find((c) => c.userId === caio)?.netCents;
+      expect(net, key).toBe(inside[key] ? -1_150_000 : 850_000);
+      const losers = topLosers.map((c) => c.userId);
+      expect(losers.indexOf(eva)).toBeGreaterThanOrEqual(0);
+      expect(losers.indexOf(eva)).toBeLessThan(losers.indexOf(duda));
+      const won = topWinners.map((c) => c.netCents);
+      expect([...won].sort((a, b) => b - a)).toEqual(won);
+    }
   });
 
   it('activity lists movements newest first, filters and pages', async () => {
