@@ -284,7 +284,7 @@ export function vipStartText(hour: number): string {
   ].join('\n');
 }
 
-// Each VIP session: its photo + invitation in the channel at the start, the period's result when its last session ends (vipResultText).
+// Each VIP session: its photo + invitation in the channel at the start, its result when it ends (vipSessionText), and the period's result when its last session ends (vipResultText).
 export const WEEKLY_POSTS: readonly WeeklyPost[] = [
   ...M1_SESSIONS.map((s): WeeklyPost => ({
     key: `vip_${String(s.hour).padStart(2, '0')}_now`,
@@ -403,6 +403,14 @@ export function stopLossText(sessionName: string, day: string, rows: ReadonlyArr
     `📋 <b>Resumo da Sessão ${sessionName}</b> — ${brtDDMM(day)}`,
   ].join('\n');
   return summary(head, rows, links);
+}
+
+/**
+ * A VIP session's report or stop-loss message as posted in the open channel: the same text under a title, since
+ * that channel has its own sessions with the same names.
+ */
+export function vipSessionText(hour: number, text: string): string {
+  return `💎 <b>RESULTADO DA SESSÃO VIP DAS ${String(hour).padStart(2, '0')}:00</b>\n\n${text}`;
 }
 
 const SESSION_EMOJI: Record<string, string> = { Madrugada: '🌙', Manhã: '☀️', Tarde: '🌤', Noite: '🌆' };

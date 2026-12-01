@@ -23,6 +23,7 @@ import {
   signalText,
   stopLossText,
   vipResultText,
+  vipSessionText,
   type Direction,
   type Links,
   type ScheduleOptions,
@@ -64,7 +65,7 @@ export interface SignalDeps {
   log: Pick<FastifyBaseLogger, 'info' | 'warn' | 'error'>;
   metrics: Registry;
   now?: () => number;
-  /** Open channel: gets each session's score when it ends (set for the VIP M1 room only). */
+  /** Open channel: gets each session's result when it ends, and the period's score after its last one (set for the VIP M1 room only). */
   showcase?: TelegramClient;
 }
 
@@ -405,7 +406,9 @@ export class TelegramSignals {
     );
     if (!claim.rowCount) return;
     const done = rows.filter((r): r is (typeof rows)[number] & { result: string } => r.result !== null);
-    await this.send('stop_loss', stopLossText(name, day, done, losses, this.opts.links));
+    const text = stopLossText(name, day, done, losses, this.opts.links);
+    await this.send('stop_loss', text);
+    await this.showcaseSession(session, text);
     await this.showcase(session, day);
     this.deps.log.info({ day, session, losses }, 'telegram signals: stop loss reached');
   }
@@ -423,8 +426,24 @@ export class TelegramSignals {
     );
     if (!claim.rowCount) return;
     const done = rows as Array<(typeof rows)[number] & { result: string }>;
-    await this.send('report', reportText(name, day, done, this.opts.links));
+    const text = reportText(name, day, done, this.opts.links);
+    await this.send('report', text);
+    await this.showcaseSession(session, text);
     await this.showcase(session, day);
+  }
+
+  /** The room's own end-of-session message (report or stop loss), also posted in the open channel. */
+  private async showcaseSession(session: string, text: string): Promise<void> {
+    const ch = this.deps.showcase;
+    const me = this.opts.sessions.find((s) => s.key === session);
+    if (!ch || !me) return;
+    try {
+      await ch.send(vipSessionText(me.hour, text));
+      this.sent.inc({ kind: 'vip_session_result', room: this.opts.room });
+    } catch (err) {
+      this.failed.inc({ kind: 'vip_session_result', room: this.opts.room });
+      this.deps.log.error({ err: (err as Error).message, room: this.opts.room }, 'telegram vip session result failed');
+    }
   }
 
   /**

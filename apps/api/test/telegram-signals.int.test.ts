@@ -101,11 +101,12 @@ describe('TelegramSignals', () => {
     expect(report).toContain('Relatório da Sessão Manhã');
     expect(report).toContain('Wins: <b>4</b>');
     expect(report).toContain('Taxa de acerto: <b>100%</b>');
-    // The score goes to the open channel once (the restart above posted nothing more).
-    expect(scores).toHaveLength(1);
-    expect(scores[0]).toContain('RESULTADO DA MANHÃ');
-    expect(scores[0]).toContain('PLACAR DA MANHÃ: 4 × 0');
-    expect(scores[0]).toContain('@JorgeTrader25');
+    // The same report and the period's score go to the open channel once (the restart above posted nothing more).
+    expect(scores).toHaveLength(2);
+    expect(scores[0]).toBe(`💎 <b>RESULTADO DA SESSÃO VIP DAS 09:00</b>\n\n${report}`);
+    expect(scores[1]).toContain('RESULTADO DA MANHÃ');
+    expect(scores[1]).toContain('PLACAR DA MANHÃ: 4 × 0');
+    expect(scores[1]).toContain('@JorgeTrader25');
 
     const { rows } = await pool.query('select result, result_step, message_id from telegram_signals where day = $1 order by seq', [DAY]);
     expect(rows).toEqual(posted.map((m) => ({ result: 'win', result_step: 0, message_id: String(m.id) })));
@@ -139,9 +140,10 @@ describe('TelegramSignals', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain('STOP LOSS ATINGIDO');
     expect(sent[0]).toContain('Loss: <b>2</b>');
-    expect(scores).toHaveLength(1);
-    expect(scores[0]).toContain('PLACAR DA MANHÃ: 0 × 2');
-    expect(scores[0]).toContain('(stop loss)');
+    expect(scores).toHaveLength(2);
+    expect(scores[0]).toBe(`💎 <b>RESULTADO DA SESSÃO VIP DAS 09:00</b>\n\n${sent[0]}`);
+    expect(scores[1]).toContain('PLACAR DA MANHÃ: 0 × 2');
+    expect(scores[1]).toContain('(stop loss)');
     const { rows } = await pool.query('select count(*)::int n from telegram_signals where day = $1', [DAY]);
     expect(rows[0].n).toBe(2);
   });
@@ -169,7 +171,7 @@ describe('TelegramSignals', () => {
     await pool.query('delete from telegram_posts where day = $1', [DAY]);
   });
 
-  it('posts the VIP Madrugada result (00 + 03 together) once, with its image, when the 03:00 session ends', async () => {
+  it('posts the report of each VIP session, and the Madrugada result (00 + 03 together) once, with its image, when the 03:00 session ends', async () => {
     await clean();
     const insert = async (session: string, hour: number, results: string[]) => {
       for (const [i, result] of results.entries()) {
@@ -198,7 +200,12 @@ describe('TelegramSignals', () => {
       { ...M1_ROOM.options, symbols: [SYMBOL], links: { signupUrl: 'https://x.test/register' }, publicOrigin: 'https://x.test' },
     );
     for (; now <= brtAt(DAY, 4, 0); now += 15_000) await signals.tick();
-    expect(texts).toEqual([]);
+    // Each session's own report first, then the period's result with its image.
+    expect(texts).toHaveLength(2);
+    expect(texts[0]).toContain('RESULTADO DA SESSÃO VIP DAS 00:00');
+    expect(texts[0]).toContain('Wins: <b>9</b>');
+    expect(texts[1]).toContain('RESULTADO DA SESSÃO VIP DAS 03:00');
+    expect(texts[1]).toContain('Wins: <b>10</b>');
     expect(photos).toHaveLength(1);
     expect(photos[0]![0]).toBe('https://x.test/telegram/resultado-madrugada.jpg');
     expect(photos[0]![1]).toContain('Sessão das 00:00: ✅ <b>9 × 1</b>');
