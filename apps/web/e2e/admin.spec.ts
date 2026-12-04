@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import pg from 'pg';
+import { dismissBonusPopup } from './popup';
 import { resetAuthRateLimits } from './rate-limits';
 
 const ENV_FILE = new URL('../../../.env', import.meta.url);
@@ -38,7 +39,9 @@ async function freshPage(browser: Browser): Promise<Page> {
   const ctx = await browser.newContext();
   // Admin credits go to the real account; new visitors start on demo.
   await ctx.addInitScript(() => localStorage.setItem('traderoom:account', 'real'));
-  return ctx.newPage();
+  const page = await ctx.newPage();
+  await dismissBonusPopup(page);
+  return page;
 }
 
 test.beforeAll(async () => {
@@ -60,6 +63,7 @@ test.afterAll(async () => {
 });
 
 test('admin credits, blocks and unblocks a user, edits an asset, and every action is audited', async ({ page, browser }) => {
+  await dismissBonusPopup(page);
   // Two accounts; the first becomes admin the same way `npm run admin-role -- promote` does it.
   await register(page, adminEmail, 'Admin E2E');
   await register(page, userEmail, userName);

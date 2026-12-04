@@ -6,6 +6,7 @@ import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Link, navigate, safeNext, useLocation } from '../lib/router';
 import { requestSplash } from '../lib/splash';
+import { clearInviteCode, readInviteCode } from '../lib/invite';
 import { useTheme } from '../lib/theme';
 
 type Errors = Record<string, string | undefined>;
@@ -247,6 +248,7 @@ export function LoginPage() {
 }
 
 export function RegisterPage() {
+  const [invited] = useState(() => readInviteCode() !== null);
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
@@ -263,7 +265,8 @@ export function RegisterPage() {
     setBusy(true);
     setError(null);
     try {
-      await api.register(parsed.data.name, parsed.data.email, parsed.data.password);
+      await api.register(parsed.data.name, parsed.data.email, parsed.data.password, readInviteCode());
+      clearInviteCode();
       navigate('/login?registered=1', { replace: true });
     } catch (err) {
       setError(apiMessage(err));
@@ -284,6 +287,11 @@ export function RegisterPage() {
       }
     >
       <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
+        {invited && (
+          <p className="flex items-center gap-2 rounded-control border border-up/40 bg-up/10 px-3 py-2 text-sm text-up">
+            <span aria-hidden="true">🎁</span> Você foi convidado por um amigo.
+          </p>
+        )}
         <Field label="Nome" autoComplete="name" required value={form.name} onChange={set('name')} error={errors.name} />
         <Field label="E-mail" type="email" autoComplete="email" required value={form.email} onChange={set('email')} error={errors.email} />
         <PasswordField

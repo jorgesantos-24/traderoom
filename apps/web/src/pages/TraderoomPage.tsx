@@ -180,6 +180,7 @@ function Traderoom({ assets, limits }: { assets: AssetView[]; limits: OrderLimit
               quote={quote}
               feedStatus={feedStatus}
               balanceCents={wallet.status === 'ready' ? wallet.data.balanceCents : null}
+              bonusCents={wallet.status === 'ready' ? wallet.data.bonusCents : 0}
               onPlaced={orders.added}
               durationSec={durationSec}
               onDurationChange={setDurationSec}

@@ -8,18 +8,26 @@ import { useTheme } from '../lib/theme';
 import { HistoryDrawer } from './HistoryDrawer';
 import { AccountSwitcher, DepositButton, ProfileMenu } from './AccountMenu';
 import { cx, SwitchPill } from './ui';
+import { VipDialog } from './VipLevels';
+import { ReferralDialog } from './ReferralDialog';
+import { PromoBonusPopup } from './Coupons';
+import { BoosterPanel } from './Boosters';
+import { clearBoosters, reloadBoosters } from '../lib/boosters';
 
 export const SUPPORT_EMAIL = 'support@kydeninvest.com';
 
 /** Filled icons, like the Kyden platform's sidebar. */
 const ICONS: Record<string, ReactNode> = {
+  booster: <path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.6L13.5 2z" />,
+  wallet: (
+    <path d="M5 4h12a2 2 0 0 1 2 2v1H5a1 1 0 0 0 0 2h15a1 1 0 0 1 1 1v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm11 9.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z" />
+  ),
   portfolio: (
     <path d="M9 4h6a2 2 0 0 1 2 2v1h3a1 1 0 0 1 1 1v4H3V8a1 1 0 0 1 1-1h3V6a2 2 0 0 1 2-2zm0 3h6V6H9v1zM3 13.5h7v1.5h4v-1.5h7V19a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5.5z" />
   ),
   history: <path d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zm-1 4v6l5 3 1-1.6-4-2.4V7h-2z" />,
   performance: <path d="M3 4h8v7H3V4zm10 0h8v7h-8V4zM3 13h8v7H3v-7zm10 0h8v7h-8v-7z" />,
   chat: <path d="M4 3h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm3 5v2h10V8H7zm0 3.5v2h7v-2H7z" />,
-  videos: <path d="M12 2.5a9.5 9.5 0 1 1 0 19 9.5 9.5 0 0 1 0-19zm0 2a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM10 8l6 4-6 4V8z" />,
   promo: (
     <path d="M14.5 3.5l6 6-2 1-1.2-1.2-6.8 6.8.7 3.4-1.5 1.5-3.2-3.2-3.3 3.3-1.4-1.4 3.3-3.3L2 13.3l1.5-1.5 3.4.7 6.8-6.8-1.2-1.2 2-1z" />
   ),
@@ -31,6 +39,8 @@ const ICONS: Record<string, ReactNode> = {
     </>
   ),
   admin: <path d="M12 2l8 3.5v6c0 5-3.4 9-8 10.5C7.4 20.5 4 16.5 4 11.5v-6L12 2z" />,
+  invite: <path d="M9 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm-7 15c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5V20H2v-1zm17-11h2v3h3v2h-3v3h-2v-3h-3v-2h3V8z" />,
+  vip: <path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 11H5L3 7zm2.3 12.5h13.4V21H5.3v-1.5z" />,
   // Phone bottom bar keeps outline icons.
   '/traderoom': (
     <path
@@ -58,23 +68,21 @@ function NavIcon({ name, className = 'size-6' }: { name: string; className?: str
   );
 }
 
-type Panel = 'portfolio' | 'support' | 'videos' | 'promo' | 'more';
+type Panel = 'portfolio' | 'support' | 'more' | 'booster';
 
 const PANEL_TITLE: Record<Panel, string> = {
   portfolio: 'Portfólio total',
   support: 'Suporte',
-  videos: 'Vídeo Tutoriais',
-  promo: 'Promoção',
   more: 'Mais',
+  booster: 'Booster',
 };
 
 /** Sidebar entry: icon over an uppercase two-line label. */
 const sideItemCls = (active: boolean) =>
   cx(
-    'relative flex h-[78px] w-full flex-col items-center justify-center gap-1.5 px-1 text-center text-[9.5px] leading-[1.35] font-medium tracking-[0.02em] uppercase transition-colors',
-    active
-      ? 'bg-brand/20 text-text shadow-[inset_3px_0_0_var(--color-brand)]'
-      : 'text-soft/80 hover:bg-white/5 hover:text-text',
+    // Entries share the height (up to 70px each) but never squeeze below 50px: past that the bar scrolls.
+    'relative mx-1.5 flex max-h-[70px] min-h-[50px] flex-1 shrink-0 basis-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 text-center text-[9px] leading-[1.3] font-medium tracking-[0.03em] uppercase transition-colors',
+    active ? 'bg-brand/20 text-text ring-1 ring-brand/40' : 'text-soft/75 hover:bg-white/6 hover:text-text',
   );
 
 /** Bottom tab bar on phones. */
@@ -109,11 +117,18 @@ export function AppShell({
   const [leaving, setLeaving] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [vipOpen, setVipOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const closeHistory = useCallback(() => setHistoryOpen(false), []);
   const openHistory = useCallback(() => {
     setPanel(null);
     setHistoryOpen(true);
   }, []);
+  // Boosters belong to the signed-in client: start over when the user changes.
+  useEffect(() => {
+    clearBoosters();
+    void reloadBoosters();
+  }, [user.id]);
   const togglePanel = (p: Panel) => {
     setHistoryOpen(false);
     setPanel((cur) => (cur === p ? null : p));
@@ -162,13 +177,22 @@ export function AppShell({
         {banner}
       </header>
       <div className="relative flex min-h-0 flex-1">
-        <nav aria-label="Principal" className="kd-sidebar relative z-50 hidden w-[74px] shrink-0 flex-col items-stretch overflow-y-auto [scrollbar-width:none] md:flex">
-          <SideButton
-            label="Portfólio total"
-            icon="portfolio"
-            active={panel === 'portfolio'}
-            onClick={() => (portfolio ? togglePanel('portfolio') : navigate('/traderoom'))}
-          />
+        <nav
+          aria-label="Principal"
+          className="kd-sidebar relative z-50 hidden w-[80px] shrink-0 flex-col items-stretch gap-0.5 overflow-y-auto pt-2 [scrollbar-width:none] md:flex"
+        >
+          <Link
+            href="/wallet"
+            aria-current={pathname === '/wallet' ? 'page' : undefined}
+            onClick={() => {
+              closeHistory();
+              setPanel(null);
+            }}
+            className={sideItemCls(pathname === '/wallet' && !historyOpen && panel === null)}
+          >
+            <NavIcon name="wallet" />
+            <span>Carteira</span>
+          </Link>
           <SideButton
             label="Histórico de trading"
             icon="history"
@@ -189,22 +213,21 @@ export function AppShell({
             }}
             className={sideItemCls(pathname === '/analises' && !historyOpen && panel === null)}
           >
-            <span className="relative">
-              <NavIcon name="performance" />
-              <span className="absolute -top-2 left-3 rounded-full bg-up px-1 text-[8px] leading-[13px] font-bold text-white normal-case">
-                NEW
-              </span>
-            </span>
+            <NavIcon name="performance" />
             <span>
               Meu
               <br />
               desempenho
             </span>
           </Link>
+          <SideDivider />
+          <SideButton label="Indique e ganhe" icon="invite" isNew active={inviteOpen} onClick={() => setInviteOpen(true)} />
+          <SideButton label="Nível VIP" icon="vip" isNew active={vipOpen} onClick={() => setVipOpen(true)} />
+          <SideButton label="Booster" icon="booster" isNew active={panel === 'booster'} onClick={() => togglePanel('booster')} />
+          <SideDivider />
           <SideButton label="Suporte" icon="chat" active={panel === 'support'} onClick={() => togglePanel('support')} />
-          <SideButton label="Vídeo tutoriais" icon="videos" active={panel === 'videos'} onClick={() => togglePanel('videos')} />
-          <SideButton label="Promoção" icon="promo" active={panel === 'promo'} onClick={() => togglePanel('promo')} />
           <SideButton label="Mais" icon="more" active={panel === 'more'} onClick={() => togglePanel('more')} />
+          {user.role === 'admin' && <SideDivider />}
           {user.role === 'admin' && (
             <Link
               href="/admin"
@@ -221,16 +244,14 @@ export function AppShell({
         {panel && (
           <aside
             aria-label={PANEL_TITLE[panel]}
-            className="relative z-40 hidden w-[256px] shrink-0 flex-col border-r border-border bg-bg md:flex"
+            className={cx(
+              'relative z-40 hidden shrink-0 flex-col border-r border-border bg-bg md:flex',
+              panel === 'booster' ? 'w-[340px]' : 'w-[256px]',
+            )}
           >
             <div className="flex h-[56px] shrink-0 items-center justify-between pr-4 pl-[18px]">
               <h2 className="text-[13px] font-normal text-text">{PANEL_TITLE[panel]}</h2>
-              <button
-                type="button"
-                aria-label="Fechar painel"
-                onClick={() => setPanel(null)}
-                className="p-1 text-muted hover:text-text"
-              >
+              <button type="button" aria-label="Fechar painel" onClick={() => setPanel(null)} className="p-1 text-muted hover:text-text">
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="3">
                   <path d="M5 5l14 14M19 5L5 19" />
                 </svg>
@@ -241,7 +262,7 @@ export function AppShell({
             </div>
           </aside>
         )}
-        <div className="pointer-events-none absolute inset-y-0 right-0 left-0 overflow-hidden md:left-[74px]">
+        <div className="pointer-events-none absolute inset-y-0 right-0 left-0 overflow-hidden md:left-[80px]">
           <div className="pointer-events-auto contents">
             <HistoryDrawer open={historyOpen} onClose={closeHistory} />
           </div>
@@ -249,11 +270,17 @@ export function AppShell({
         <main
           id="main"
           tabIndex={-1}
-          className={cx('min-w-0 flex-1 outline-none', fullBleed ? 'min-h-0 max-lg:overflow-y-auto' : 'mx-auto w-full max-w-[1440px] px-3 py-3 sm:px-4 sm:py-4')}
+          className={cx(
+            'min-w-0 flex-1 outline-none',
+            fullBleed ? 'min-h-0 max-lg:overflow-y-auto' : 'mx-auto w-full max-w-[1440px] px-3 py-3 sm:px-4 sm:py-4',
+          )}
         >
           {children}
         </main>
       </div>
+      <VipDialog open={vipOpen} onClose={() => setVipOpen(false)} />
+      <ReferralDialog open={inviteOpen} onClose={() => setInviteOpen(false)} />
+      <PromoBonusPopup userId={user.id} />
       <StatusFooter />
       <nav
         aria-label="Principal (celular)"
@@ -319,9 +346,12 @@ function SideButton({
   onClick,
   expanded,
   controls,
+  isNew = false,
 }: {
   label: string;
   icon: string;
+  /** A small "NEW" tag on the icon, for recently launched entries. */
+  isNew?: boolean;
   active: boolean;
   onClick(): void;
   expanded?: boolean;
@@ -338,7 +368,14 @@ function SideButton({
       aria-label={label}
       className={sideItemCls(active)}
     >
-      <NavIcon name={icon} />
+      <span className="relative">
+        <NavIcon name={icon} />
+        {isNew && (
+          <span className="absolute -top-1 left-4 rounded-full bg-up px-1 text-[7.5px] leading-[12px] font-bold text-white normal-case">
+            NEW
+          </span>
+        )}
+      </span>
       <span aria-hidden="true">
         {first}
         {rest.length > 0 && (
@@ -350,6 +387,11 @@ function SideButton({
       </span>
     </button>
   );
+}
+
+/** Thin line between groups of the sidebar. */
+function SideDivider() {
+  return <hr aria-hidden="true" className="mx-4 my-1 shrink-0 border-0 border-t border-white/10" />;
 }
 
 /** Bottom of the sidebar, always in view; phones have it in the profile panel. */
@@ -402,10 +444,8 @@ function PanelBody({
           </a>
         </div>
       );
-    case 'videos':
-      return null;
-    case 'promo':
-      return <p className="px-1.5 text-[13px] text-muted">Nenhuma promoção ativa no momento.</p>;
+    case 'booster':
+      return <BoosterPanel />;
     case 'more':
       return (
         <div className="flex flex-col gap-0.5">

@@ -3,7 +3,7 @@ import { z } from 'zod';
 export type Direction = 'call' | 'put';
 export type OrderStatus = 'open' | 'won' | 'lost' | 'void';
 export type LedgerKind =
-  'credit' | 'debit' | 'stake' | 'payout' | 'refund' | 'adjust' | 'deposit' | 'deposit_reversal' | 'withdrawal' | 'withdrawal_return';
+  'credit' | 'debit' | 'stake' | 'payout' | 'refund' | 'adjust' | 'deposit' | 'deposit_reversal' | 'withdrawal' | 'withdrawal_return' | 'referral' | 'bonus_transfer' | 'booster';
 
 /** Every user has a real account and a demo (practice) account, each with its own balance. */
 export const ACCOUNT_KINDS = ['real', 'demo'] as const;
@@ -102,6 +102,8 @@ export interface WalletView {
   currency: string;
   /** Stakes locked in open orders (already debited from the balance). */
   openStakeCents: number;
+  /** Real account only: the open bonus wallet, which orders can also use. 0 when there is none. */
+  bonusCents: number;
   openOrders: number;
 }
 

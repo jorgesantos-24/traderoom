@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ACCOUNT_KINDS, DEMO_START_CENTS, type AccountKind, type KycStatus, type PublicUser } from '@traderoom/shared';
+import { ACCOUNT_KINDS, DEMO_START_CENTS, vipTierFor, type AccountKind, type KycStatus, type PublicUser } from '@traderoom/shared';
 import { api, ApiError } from '../lib/api';
-import { formatMoney, KYC_STATUS_LABEL } from '../lib/format';
-import { Link } from '../lib/router';
+import { formatMoney, KYC_STATUS_LABEL, shownBalanceCents } from '../lib/format';
+import { Link, navigate } from '../lib/router';
 import { useHideBalances } from '../lib/hide-balance';
 import { useTheme } from '../lib/theme';
 import { useSessionData } from '../lib/session-data';
 import { DepositDialog, WithdrawDialog } from './Payments';
+import { onDepositRequest } from '../lib/deposit-intent';
 import { Spinner, SwitchPill, cx } from './ui';
+import { useRealBalance, VipAvatar, vipColor, VipDialog } from './VipLevels';
 
 const KIND_LABEL: Record<AccountKind, string> = { real: 'Real', demo: 'Demo' };
 /** Demo money in orange, real money in green, as on XGlobal. */
@@ -128,8 +130,12 @@ export function AccountSwitcher() {
           >
             {KIND_LABEL[account]}
           </span>
-          <span className={cx('tabular block text-base font-bold sm:text-[20px]', KIND_TONE[account])} data-testid="balance">
-            {money(wallet.data.balanceCents)}
+          <span
+            className={cx('tabular block text-base font-bold sm:text-[20px]', KIND_TONE[account])}
+            data-testid="balance"
+            title={account === 'real' && wallet.data.bonusCents > 0 ? 'Saldo real + bônus. Veja separado no botão de bônus.' : undefined}
+          >
+            {money(shownBalanceCents(wallet.data))}
           </span>
         </span>
         <svg
@@ -183,10 +189,22 @@ export function AccountSwitcher() {
                 data-testid={`account-${kind}`}
               >
                 <span className="text-xs font-semibold tracking-wide uppercase">{KIND_LABEL[kind]}</span>
-                <span className={cx('tabular text-base font-semibold', KIND_TONE[kind])}>{w ? money(w.balanceCents) : '—'}</span>
+                <span className={cx('tabular text-base font-semibold', KIND_TONE[kind])}>{w ? money(shownBalanceCents(w)) : '—'}</span>
               </button>
             );
           })}
+          <div className="border-t border-border p-3 pb-0">
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                navigate('/wallet');
+              }}
+              className="flex w-full items-center justify-center rounded-control border border-border px-3 py-2.5 text-sm font-semibold hover:bg-white/5"
+            >
+              Ver carteira e bônus
+            </button>
+          </div>
           <div className="p-3">
             <button
               type="button"
@@ -224,11 +242,42 @@ function Avatar({ name, size }: { name: string; size: 'sm' | 'lg' }) {
       aria-hidden="true"
       className={cx(
         'flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand/80 to-brand-2 font-bold text-bg',
-        size === 'sm' ? 'size-9 text-sm md:size-[46px] md:text-base' : 'size-16 text-xl ring-2 ring-warn ring-offset-2 ring-offset-surface',
+        size === 'sm' ? 'size-9 text-sm md:size-[46px] md:text-base' : 'size-16 text-xl',
       )}
     >
       {initials(name)}
     </span>
+  );
+}
+
+/** "Nível Pro · +3%": the client's VIP level under their name; opens the levels. */
+function VipPill() {
+  const balance = useRealBalance();
+  const [open, setOpen] = useState(false);
+  if (balance === null) return null;
+  const tier = vipTierFor(balance);
+  const color = vipColor(tier);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold tracking-wide uppercase transition-[filter] hover:brightness-125"
+        style={{
+          color,
+          borderColor: `color-mix(in oklab, ${color} 60%, transparent)`,
+          background: `color-mix(in oklab, ${color} 14%, transparent)`,
+          boxShadow: `0 0 12px -3px ${color}`,
+        }}
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3" fill="currentColor">
+          <path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 11H5L3 7z" />
+        </svg>
+        Nível {tier.name}
+        {tier.bonusPct > 0 && <span className="text-text/90">· +{tier.bonusPct}%</span>}
+      </button>
+      <VipDialog open={open} onClose={() => setOpen(false)} />
+    </>
   );
 }
 
@@ -317,7 +366,9 @@ export function ProfileMenu({
         className="flex items-center gap-2 rounded-full hover:opacity-90"
         data-testid="profile-button"
       >
-        <Avatar name={user.name} size="sm" />
+        <VipAvatar>
+          <Avatar name={user.name} size="sm" />
+        </VipAvatar>
         <svg aria-hidden="true" viewBox="0 0 10 6" className="hidden h-[6px] w-[10px] text-muted sm:block" fill="currentColor">
           <path d="M0 0h10L5 6z" />
         </svg>
@@ -334,7 +385,9 @@ export function ProfileMenu({
               className="fixed inset-y-0 right-0 z-[61] flex w-[min(340px,100vw)] flex-col border-l border-border bg-surface shadow-2xl"
             >
               <div className="flex items-start gap-3 border-b border-border p-4">
-                <Avatar name={user.name} size="lg" />
+                <VipAvatar badge="size-8">
+                  <Avatar name={user.name} size="lg" />
+                </VipAvatar>
                 <div className="min-w-0 flex-1 leading-snug">
                   <div className="truncate font-semibold" title={user.name}>
                     {user.name}
@@ -352,6 +405,7 @@ export function ProfileMenu({
                   <div className="truncate text-xs text-muted" title={user.email}>
                     {user.email}
                   </div>
+                  <VipPill />
                 </div>
                 <button type="button" onClick={close} className="rounded p-1 text-muted hover:text-text" aria-label="Fechar perfil">
                   <Icon>
@@ -369,7 +423,9 @@ export function ProfileMenu({
                       className={cx('rounded-control border bg-field px-3 py-2', kind === account ? 'border-brand' : 'border-border')}
                     >
                       <div className="text-[10px] font-semibold tracking-wide text-muted uppercase">Conta {KIND_LABEL[kind]}</div>
-                      <div className={cx('tabular text-sm font-bold', KIND_TONE[kind])}>{w ? hideBalances.money(w.balanceCents) : '—'}</div>
+                      <div className={cx('tabular text-sm font-bold', KIND_TONE[kind])}>
+                        {w ? hideBalances.money(shownBalanceCents(w)) : '—'}
+                      </div>
                     </div>
                   );
                 })}
@@ -504,11 +560,24 @@ export function ProfileMenu({
 /** "Depositar" in the header, styled like XGlobal's; opens the Pix deposit. */
 export function DepositButton() {
   const [open, setOpen] = useState(false);
+  const [coupon, setCoupon] = useState<string | null>(null);
+  // Other screens (the bonus popup) open the deposit here, with a coupon applied.
+  useEffect(
+    () =>
+      onDepositRequest((code) => {
+        setCoupon(code);
+        setOpen(true);
+      }),
+    [],
+  );
   return (
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setCoupon(null);
+          setOpen(true);
+        }}
         className="deposit-button flex h-10 items-center gap-2.5 brand-gradient glow rounded-control px-2.5 text-[18px] font-bold text-bg transition-[filter] hover:brightness-110 active:scale-[0.98] sm:h-[46px] sm:w-[132px] sm:justify-center sm:px-0"
         data-testid="deposit-button"
         aria-label="Depositar"
@@ -519,7 +588,9 @@ export function DepositButton() {
         </svg>
         <span className="hidden sm:inline">Depositar</span>
       </button>
-      <DepositDialog open={open} onClose={() => setOpen(false)} />
+      <DepositDialog open={open} onClose={() => setOpen(false)} coupon={coupon} />
     </>
   );
 }
+
+/** Header gift button: "Detalhes de Saldo" with the bonus wallet, and a way on to the withdrawal. */

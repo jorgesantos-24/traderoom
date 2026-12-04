@@ -75,6 +75,8 @@ export const CreateDepositInput = z.object({
   amountCents: cents('do depósito'),
   /** Needed only while the user has no CPF on file. */
   cpf: z.string().trim().max(20).optional(),
+  /** Bonus coupon for this deposit, applied when it is paid. */
+  couponCode: z.string().trim().toUpperCase().max(32).optional(),
 });
 export type CreateDepositInput = z.infer<typeof CreateDepositInput>;
 
@@ -108,8 +110,10 @@ export interface PaymentsInfo {
   kycStatus: KycStatus;
   /** Masked (***.456.789-**), or null when the user still has to give one. */
   cpf: string | null;
-  /** BRL cents. */
+  /** BRL cents: the minimum below, at the current quote (rounded up). */
   depositMinCents: number;
+  /** USD cents: the smallest deposit, measured in what reaches the balance. */
+  depositMinUsdCents: number;
   /** BRL cents. */
   depositMaxCents: number;
   /** USD cents. */

@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import { creditCents, decideOutcome, type AccountKind, type Direction, type OrderStatus } from '@traderoom/shared';
+import { bonusShare, settleBonusPart } from './bonus.js';
 
 /** A close price must come from a snapshot taken at most this long before expiry (spec: 3 s). */
 export const CLOSE_PRICE_WINDOW_MS = 3000;
@@ -39,13 +40,14 @@ export async function settleOrder(pool: pg.Pool, orderId: string, nowMs: number)
       asset_id: number;
       direction: Direction;
       stake_cents: string;
+      bonus_stake_cents: string;
       payout_pct: number;
       open_price: string;
       status: OrderStatus;
       opens_at: Date;
       expires_at: Date;
     }>(
-      `select user_id, account, asset_id, direction, stake_cents, payout_pct, open_price::text as open_price, status,
+      `select user_id, account, asset_id, direction, stake_cents, bonus_stake_cents, payout_pct, open_price::text as open_price, status,
               opens_at, expires_at
          from orders where id = $1 for update`,
       [orderId],
@@ -97,20 +99,33 @@ export async function settleOrder(pool: pg.Pool, orderId: string, nowMs: number)
       closePrice,
     ]);
 
-    if (credit > 0) {
+    // Bonus wallet: the share of the stake it paid gets the same share of the credit back, and won or
+    // lost real-account orders count toward the rollover (ties and voids do not).
+    const bonusStake = Number(o.bonus_stake_cents);
+    const realCredit = credit - bonusShare(credit, stake, bonusStake);
+    if (o.account === 'real') {
+      await settleBonusPart(client, o.user_id, {
+        stakeCents: stake,
+        bonusStakeCents: bonusStake,
+        creditCents: credit,
+        counts: status === 'won' || status === 'lost',
+      });
+    }
+
+    if (realCredit > 0) {
       const acc = await client.query<{ balance_cents: string }>(
         'select balance_cents from accounts where user_id = $1 and kind = $2 for update',
         [o.user_id, o.account],
       );
       const balance = Number(acc.rows[0]?.balance_cents ?? NaN);
       if (!Number.isFinite(balance)) throw new Error(`account missing for user ${o.user_id}`);
-      const after = balance + credit;
+      const after = balance + realCredit;
       await client.query('update accounts set balance_cents = $2 where user_id = $1 and kind = $3', [o.user_id, after, o.account]);
       const note = status === 'void' ? (closePrice === null ? VOID_NOTES.noPrice : VOID_NOTES.tie) : null;
       await client.query(
         `insert into ledger (user_id, order_id, delta_cents, balance_after, kind, note, account)
          values ($1, $2, $3, $4, $5, $6, $7)`,
-        [o.user_id, orderId, credit, after, status === 'won' ? 'payout' : 'refund', note, o.account],
+        [o.user_id, orderId, realCredit, after, status === 'won' ? 'payout' : 'refund', note, o.account],
       );
     }
     await client.query('commit');

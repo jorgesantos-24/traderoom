@@ -143,6 +143,9 @@ afterAll(async () => {
   const users = `select id from users where email like '%@${DOMAIN}'`;
   await pool.query(`delete from ledger where user_id in (${users})`);
   await pool.query(`delete from orders where user_id in (${users})`);
+  await pool.query(`delete from user_boosters where user_id in (${users})`);
+  await pool.query(`delete from bonuses where user_id in (${users})`);
+  await pool.query(`delete from deposits where user_id in (${users})`);
   // Before the users: otc_overrides.created_by points at one of them.
   await pool.query('delete from otc_overrides where asset_id = $1', [assetId]);
   await pool.query(`delete from users where email like $1`, [`%@${DOMAIN}`]);
@@ -179,6 +182,7 @@ describe('creating orders', () => {
       currency: 'USD',
       openStakeCents: 1000,
       openOrders: 1,
+      bonusCents: 0,
     });
   });
 
@@ -340,6 +344,35 @@ describe('creating orders', () => {
   });
 });
 
+describe('VIP level', () => {
+  it('adds the level bonus to the payout, from the real balance before the stake', async () => {
+    clock = Date.now();
+    await setPrice('100.00000000');
+    const cases: Array<[number, number]> = [
+      [49_999, 87], // Regular
+      [50_000, 88], // Gold: exactly the minimum, before the stake leaves it
+      [250_000, 89], // Platinum
+      [500_000, 90], // Pro
+      [2_000_000, 91], // Ultra
+    ];
+    for (const [cents, pct] of cases) {
+      const user = await newUser(cents);
+      const { order } = await svc.create(user, input(), key());
+      expect(order.payoutPct).toBe(pct);
+      expect(order.potentialPayoutCents).toBe(1000 + (1000 * pct) / 100);
+    }
+  });
+
+  it('never adds a bonus on the demo account', async () => {
+    clock = Date.now();
+    await setPrice('100.00000000');
+    const user = await newUser(2_000_000);
+    await pool.query(`insert into accounts (user_id, kind, balance_cents) values ($1, 'demo', 2000000)`, [user]);
+    const { order } = await svc.create(user, input({ account: 'demo' }), key());
+    expect(order.payoutPct).toBe(87);
+  });
+});
+
 describe('demo account', () => {
   async function demoUser(demoCents = 1_000_000): Promise<string> {
     const id = await newUser(5000);
@@ -417,6 +450,67 @@ describe('settlement', () => {
     const { rows } = await pool.query<{ status: OrderView['status'] }>('select status from orders where id = $1', [id]);
     return rows[0]?.status ?? 'open';
   }
+
+  it('bonus wallet: the stake comes from both wallets (real share +10 pts) and the result goes back the same way', async () => {
+    await pool.query('delete from price_snapshots where asset_id = $1', [assetId]);
+    const realNow = Date.now();
+    clock = longAgo(realNow);
+    await setPrice('100.00000000');
+    const user = await newUser(300);
+    const dep = await pool.query<{ id: string }>(
+      `insert into deposits (user_id, amount_cents, status, credited_cents, paid_at, fx_rate) values ($1, 50000, 'paid', 10000, now(), 5) returning id`,
+      [user],
+    );
+    await pool.query(
+      `insert into bonuses (user_id, deposit_id, pct, amount_cents, balance_cents, rollover_target_cents) values ($1, $2, 25, 2500, 2000, 125000)`,
+      [user, dep.rows[0]!.id],
+    );
+    const { order } = await svc.create(user, input({ direction: 'call', stakeCents: 1000 }), key());
+    clock = realNow;
+    const bonusRow = async () =>
+      (await pool.query<{ b: string; w: string }>('select balance_cents as b, wagered_cents as w from bonuses where user_id = $1', [user])).rows[0]!;
+    // Real is 300 of 2300 (13.04%) + 10 pts = 23.04% → 231 from real, 769 from the bonus wallet.
+    expect(await balance(user)).toBe(69);
+    expect(Number((await bonusRow()).b)).toBe(1231);
+    expect((await ledgerOf(user)).at(-1)).toMatchObject({ kind: 'stake', delta: -231 });
+
+    await snapshot('100.00000001', Date.parse(order.expiresAt) - 500);
+    expect(await settleOrder(pool, order.id, realNow)).toMatchObject({ status: 'won', creditCents: 1870 });
+    // 76.9% of the stake was bonus: 1438 of the 1870 go back to the bonus wallet, 432 to the real balance.
+    expect(await balance(user)).toBe(69 + 432);
+    expect(await bonusRow()).toEqual({ b: String(1231 + 1438), w: '1000' });
+
+    // More than the two wallets together is refused.
+    clock = Date.now();
+    await setPrice('100.00000000');
+    await expect(svc.create(user, input({ stakeCents: 501 + 2669 + 1 }), key())).rejects.toThrow(/Saldo insuficiente/);
+  });
+
+  it('boosters: a fixed one sets the payout, an added one raises it; demo orders and expired boosters do not count', async () => {
+    clock = Date.now();
+    await setPrice('100.00000000');
+    const user = await newUser(10_000); // US$ 100: Regular, the asset pays 87%
+    await pool.query(`insert into accounts (user_id, kind, balance_cents) values ($1, 'demo', 10000)`, [user]);
+    const boost = (kind: 'add' | 'fixed', pct: number, endsIn: string) =>
+      pool.query(
+        `insert into user_boosters (user_id, booster_id, name, kind, pct, price_cents, ends_at)
+         values ($1, (select id from boosters order by id limit 1), 'Teste', $2, $3, 0, now() + $4::interval)`,
+        [user, kind, pct, endsIn],
+      );
+    await boost('fixed', 90, '1 hour');
+    expect((await svc.create(user, input({ stakeCents: 100 }), key())).order.payoutPct).toBe(90);
+    expect((await svc.create(user, input({ stakeCents: 100, account: 'demo' }), key())).order.payoutPct).toBe(87);
+    const { rows } = await pool.query<{ n: string }>(`select count(*) as n from orders where user_id = $1 and user_booster_id is not null`, [user]);
+    expect(rows[0]!.n).toBe('1');
+
+    await pool.query(`update user_boosters set ends_at = now() - interval '1 second' where user_id = $1`, [user]);
+    expect((await svc.create(user, input({ stakeCents: 100 }), key())).order.payoutPct).toBe(87);
+    await boost('add', 4, '5 minutes');
+    expect((await svc.create(user, input({ stakeCents: 100 }), key())).order.payoutPct).toBe(91);
+    // A fixed booster never lowers the payout.
+    await pool.query(`update user_boosters set kind = 'fixed', pct = 80 where user_id = $1 and ends_at > now()`, [user]);
+    expect((await svc.create(user, input({ stakeCents: 100 }), key())).order.payoutPct).toBe(87);
+  });
 
   it('call wins when close > open: credits stake + profit as payout', async () => {
     const { user, order, expires, now } = await expiredOrder({ direction: 'call', stakeCents: 1001 });

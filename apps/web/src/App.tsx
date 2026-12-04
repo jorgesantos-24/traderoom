@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { LoginSplash, SplashScreen } from './components/SplashScreen';
 import { ErrorState } from './components/ui';
 import { splashRequested } from './lib/splash';
+import { inviteCodeFromPath, saveInviteCode } from './lib/invite';
 import { useAuth } from './lib/auth';
 import { navigate, useLocation } from './lib/router';
 import { SessionDataProvider } from './lib/session-data';
@@ -61,6 +62,12 @@ export function App() {
   // History is now a side panel; old links land on the trading screen.
   if (pathname === '/history') return <Redirect to="/traderoom" />;
   if (pathname === '/') return <Redirect to={state.status === 'authed' ? '/traderoom' : '/login'} />;
+  // Invite link: keep the code for the signup, then show the signup form.
+  const invite = inviteCodeFromPath(pathname);
+  if (invite) {
+    if (state.status !== 'authed') saveInviteCode(invite);
+    return <Redirect to={state.status === 'authed' ? '/traderoom' : '/register'} />;
+  }
 
   const Public = PUBLIC[pathname as keyof typeof PUBLIC];
   if (Public) {

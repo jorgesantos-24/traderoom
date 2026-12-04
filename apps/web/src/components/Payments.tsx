@@ -27,6 +27,8 @@ import { navigate } from '../lib/router';
 import { useHideBalances } from '../lib/hide-balance';
 import { useSessionData } from '../lib/session-data';
 import { Dialog } from './Dialog';
+import { BonusWithdrawNotice, useBonusState, WelcomeBonusOffer } from './BonusCard';
+import { CouponBox, useCoupons } from './Coupons';
 import { Button, cx, Field, FormMessage, LoadingState } from './ui';
 
 const errMsg = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
@@ -61,7 +63,7 @@ function KycGate({ info, onClose }: { info: PaymentsInfo; onClose(): void }) {
     </div>
   );
 }
-const DEPOSIT_PRESETS = [5_000, 10_000, 25_000, 50_000, 100_000];
+const DEPOSIT_PRESETS = [15_000, 25_000, 50_000, 100_000, 250_000];
 const POLL_MS = 4000;
 
 /** Loads limits and the CPF on file each time a dialog opens. */
@@ -101,7 +103,7 @@ function ConversionBox({ rate, label, value }: { rate: number | null; label: str
 const centsToText = (c: number) => (c / 100).toFixed(c % 100 === 0 ? 0 : 2).replace('.', ',');
 
 /** Pix deposit: amount (+ CPF the first time) → QR code and copia e cola → confirmation. */
-export function DepositDialog({ open, onClose }: { open: boolean; onClose(): void }) {
+export function DepositDialog({ open, onClose, coupon = null }: { open: boolean; onClose(): void; coupon?: string | null }) {
   const { refreshWallet, setAccount } = useSessionData();
   const { info, error: infoError } = usePaymentsInfo(open);
   const [amount, setAmount] = useState(centsToText(DEPOSIT_PRESETS[1] as number));
@@ -111,15 +113,27 @@ export function DepositDialog({ open, onClose }: { open: boolean; onClose(): voi
   const [deposit, setDeposit] = useState<DepositView | null>(null);
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const { state: bonus } = useBonusState(open);
+  const coupons = useCoupons(open);
+  const [couponCode, setCouponCode] = useState<string | null>(null);
 
-  // Fresh form every time it opens.
+  // Fresh form every time it opens, with the coupon picked in the bonus popup, if any.
   useEffect(() => {
     if (!open) return;
     setDeposit(null);
     setQr(null);
     setError(null);
     setCopied(false);
-  }, [open]);
+    setCouponCode(coupon);
+  }, [open, coupon]);
+
+  // A coupon picked in the popup: start at its minimum deposit, in reais at today's quote.
+  const picked = coupon ? coupons?.coupons.find((c) => c.code === coupon) : undefined;
+  const rate = info?.depositRate ?? null;
+  useEffect(() => {
+    if (!open || !picked || !rate) return;
+    setAmount(centsToText(Math.max(info?.depositMinCents ?? 0, Math.ceil((picked.minDepositCents * rate) / 100) * 100)));
+  }, [open, picked, rate]);
 
   useEffect(() => {
     if (!deposit?.pixCode) return;
@@ -149,14 +163,18 @@ export function DepositDialog({ open, onClose }: { open: boolean; onClose(): voi
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!info || cents === null) return;
-    if (cents < info.depositMinCents || cents > info.depositMaxCents) {
-      setError(`O depósito deve ser entre ${formatBrl(info.depositMinCents)} e ${formatBrl(info.depositMaxCents)}.`);
+    if (cents < info.depositMinCents) {
+      setError(`O depósito mínimo é ${formatMoney(info.depositMinUsdCents)} (${formatBrl(info.depositMinCents)} na cotação de agora).`);
+      return;
+    }
+    if (cents > info.depositMaxCents) {
+      setError(`O depósito máximo é ${formatBrl(info.depositMaxCents)}.`);
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      setDeposit(await api.createDeposit(cents, info.cpf ? undefined : cpf));
+      setDeposit(await api.createDeposit(cents, info.cpf ? undefined : cpf, couponCode));
     } catch (err) {
       setError(errMsg(err, 'Não foi possível gerar o Pix.'));
     } finally {
@@ -189,6 +207,7 @@ export function DepositDialog({ open, onClose }: { open: boolean; onClose(): voi
 
       {info?.enabled && !deposit && (
         <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
+          <WelcomeBonusOffer state={bonus} />
           <div className="flex flex-wrap gap-2">
             {DEPOSIT_PRESETS.map((p) => (
               <button
@@ -209,12 +228,18 @@ export function DepositDialog({ open, onClose }: { open: boolean; onClose(): voi
             inputMode="decimal"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            hint={`Mínimo ${formatBrl(info.depositMinCents)}. Você paga em reais e o saldo entra em dólares.`}
+            hint={`Mínimo ${formatMoney(info.depositMinUsdCents)} (${formatBrl(info.depositMinCents)}). Você paga em reais e o saldo entra em dólares.`}
           />
           <ConversionBox
             rate={info.depositRate}
             label="Você recebe na conta real"
             value={cents !== null && info.depositRate ? formatMoney(brlToUsdCents(cents, info.depositRate)) : '—'}
+          />
+          <CouponBox
+            data={coupons}
+            code={couponCode}
+            onChange={setCouponCode}
+            depositUsdCents={cents !== null && info.depositRate ? brlToUsdCents(cents, info.depositRate) : null}
           />
           {info.cpf ? (
             <p className="text-xs text-muted">CPF do pagador: {info.cpf}</p>
@@ -324,6 +349,7 @@ export function WithdrawDialog({ open, onClose }: { open: boolean; onClose(): vo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ usd: number; fee: number; brl: number; speed: WithdrawalSpeed; sent: boolean } | null>(null);
+  const { state: bonus } = useBonusState(open);
 
   useEffect(() => {
     if (!open) return;
@@ -377,6 +403,7 @@ export function WithdrawDialog({ open, onClose }: { open: boolean; onClose(): vo
       {info?.enabled && info.kycStatus !== 'approved' && <KycGate info={info} onClose={onClose} />}
       {info?.enabled && info.kycStatus === 'approved' && done === null && (
         <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
+          <BonusWithdrawNotice state={bonus} />
           <div className="rounded-control border border-border bg-field px-3 py-2">
             <div className="text-xs text-muted">Disponível na conta real</div>
             <div className="tabular text-lg font-bold text-up">{realBalance === null ? '—' : hide.money(realBalance)}</div>

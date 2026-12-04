@@ -19,7 +19,10 @@ import {
   type PayoutState,
 } from '../src/lib/gateway.js';
 import { novusWebhookParser } from '../src/lib/novus.js';
-import { createPaymentService, type PaymentService } from '../src/services/payments.js';
+import { createPaymentService, DEFAULT_PAYMENT_LIMITS, type PaymentService } from '../src/services/payments.js';
+
+/** These tests move small sums; the US$ 20 minimum has its own test below. */
+const limits = { ...DEFAULT_PAYMENT_LIMITS, depositMinUsdCents: 0 };
 import { testApp } from './helpers.js';
 
 const envFile = fileURLToPath(new URL('../../../.env', import.meta.url));
@@ -120,7 +123,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   gw = new FakeGateway();
-  svc = createPaymentService({ pool, gateway: gw, postbackUrl: null, fx });
+  svc = createPaymentService({ pool, limits, gateway: gw, postbackUrl: null, fx });
 });
 
 afterAll(async () => {
@@ -170,14 +173,24 @@ describe('deposits', () => {
   it('refuses amounts outside the limits and is off without a gateway', async () => {
     const user = await newUser();
     await expect(svc.createDeposit(user, { amountCents: 500, cpf: freshCpf() })).rejects.toMatchObject({ statusCode: 400 });
-    const off = createPaymentService({ pool, gateway: null, postbackUrl: null, fx });
+    const off = createPaymentService({ pool, limits, gateway: null, postbackUrl: null, fx });
     await expect(off.createDeposit(user, { amountCents: 5000, cpf: freshCpf() })).rejects.toMatchObject({ statusCode: 503 });
+  });
+
+  it('the smallest deposit is US$ 20 at the current quote', async () => {
+    const user = await newUser();
+    const strict = createPaymentService({ pool, gateway: gw, postbackUrl: null, fx });
+    // Quote 5: US$ 20 = R$ 100.
+    expect(await strict.info(user)).toMatchObject({ depositMinUsdCents: 2000, depositMinCents: 10_000 });
+    await expect(strict.createDeposit(user, { amountCents: 9_999, cpf: freshCpf() })).rejects.toThrow(/mínimo é US\$\s?20,00/);
+    const dep = await strict.createDeposit(user, { amountCents: 10_000, cpf: freshCpf() });
+    expect(dep).toMatchObject({ usdCents: 2000 });
   });
 
   it('shows the quote and pauses deposits and withdrawals without one', async () => {
     const user = await newUser(10_000);
     expect(await svc.info(user)).toMatchObject({ depositRate: 5, withdrawRate: 4.9 });
-    const blind = createPaymentService({ pool, gateway: gw, postbackUrl: null, fx: noFx });
+    const blind = createPaymentService({ pool, limits, gateway: gw, postbackUrl: null, fx: noFx });
     expect(await blind.info(user)).toMatchObject({ depositRate: null, withdrawRate: null });
     await expect(blind.createDeposit(user, { amountCents: 5000, cpf: freshCpf() })).rejects.toMatchObject({ statusCode: 503 });
     await expect(blind.requestWithdrawal(user, { amountCents: 1000, pixKeyType: 'CPF', pixKey: VALID_CPF })).rejects.toMatchObject({
@@ -299,7 +312,7 @@ describe('webhook route', () => {
   let app: FastifyInstance;
   beforeAll(async () => {
     app = await testApp({
-      deps: { payments: createPaymentService({ pool, gateway: new FakeGateway(), postbackUrl: null, fx }) },
+      deps: { payments: createPaymentService({ pool, limits, gateway: new FakeGateway(), postbackUrl: null, fx }) },
     });
   });
   afterAll(async () => {
@@ -317,7 +330,7 @@ describe('webhook route', () => {
 
   it('credits a signed invoice.paid postback without a session or CSRF token, and rejects a bad signature', async () => {
     const user = await newUser();
-    const s = createPaymentService({ pool, gateway: gw, postbackUrl: null, fx });
+    const s = createPaymentService({ pool, limits, gateway: gw, postbackUrl: null, fx });
     const dep = await s.createDeposit(user, { amountCents: 2500, cpf: freshCpf() });
     const body = JSON.stringify({
       id: `inv-${dep.id}`,
@@ -342,7 +355,7 @@ describe('webhook route', () => {
   it('applies a signed global withdrawal envelope', async () => {
     const user = await newUser(10_000);
     const admin = await newUser(0, 'admin');
-    const s = createPaymentService({ pool, gateway: gw, postbackUrl: null, fx });
+    const s = createPaymentService({ pool, limits, gateway: gw, postbackUrl: null, fx });
     const w = await s.requestWithdrawal(user, { amountCents: 2000, pixKeyType: 'CPF', pixKey: VALID_CPF });
     await s.approve(admin, w.id);
     const body = JSON.stringify({
@@ -359,12 +372,12 @@ describe('several gateways', () => {
   it('asks only the gateway that holds a transaction, and keeps hearing the previous one', async () => {
     const novus = new FakeGateway('novus');
     const eagle = new FakeGateway('eagle');
-    const before = createPaymentService({ pool, gateway: novus, postbackUrl: null, fx });
+    const before = createPaymentService({ pool, limits, gateway: novus, postbackUrl: null, fx });
     const user = await newUser();
     const old = await before.createDeposit(user, { amountCents: 2000, cpf: freshCpf() });
 
     // Switched to EaglePay: new deposits go there, the Novus one is still checked at Novus.
-    const after = createPaymentService({ pool, gateway: eagle, previousGateways: [novus], postbackUrl: null, fx });
+    const after = createPaymentService({ pool, limits, gateway: eagle, previousGateways: [novus], postbackUrl: null, fx });
     const fresh = await after.createDeposit(user, { amountCents: 3000 });
     expect(eagle.charges.map((c) => c.externalId)).toEqual([fresh.id]);
     novus.chargeStatus.set(`inv-${old.id}`, 'paid');
@@ -380,7 +393,7 @@ describe('several gateways', () => {
 
   it('the sync closes overdue charges, credits a late payment and finishes payouts', async () => {
     const g = new FakeGateway('eagle');
-    const s = createPaymentService({ pool, gateway: g, postbackUrl: null, fx });
+    const s = createPaymentService({ pool, limits, gateway: g, postbackUrl: null, fx });
     const user = await newUser(10_000);
     const admin = await newUser(0, 'admin');
     const dep = await s.createDeposit(user, { amountCents: 2500, cpf: freshCpf() });
@@ -450,7 +463,7 @@ describe('EaglePay end to end (fake API)', () => {
       baseUrl: 'https://eagle.test',
       fetch: fakeFetch,
     });
-    s = createPaymentService({ pool, gateway: eagle, postbackUrl: 'https://x.test/api/webhooks/eagle', fx });
+    s = createPaymentService({ pool, limits, gateway: eagle, postbackUrl: 'https://x.test/api/webhooks/eagle', fx });
     app = await testApp({ deps: { payments: s } });
   });
   beforeEach(() => {
@@ -527,7 +540,7 @@ describe('EaglePay end to end (fake API)', () => {
 
 describe('withdrawal fee', () => {
   it('keeps 2% for the broker and sends the rest by Pix; a refused or failed payout returns everything', async () => {
-    const s = createPaymentService({ pool, gateway: gw, postbackUrl: null, fx, withdrawFeePct: 2 });
+    const s = createPaymentService({ pool, limits, gateway: gw, postbackUrl: null, fx, withdrawFeePct: 2 });
     const user = await newUser(20_000);
     const admin = await newUser(0, 'admin');
     expect((await s.info(user)).withdrawFeePct).toBe(2);
@@ -580,7 +593,7 @@ describe('withdrawal fee', () => {
 
 describe('instant withdrawals', () => {
   const make = (instant: number | null) =>
-    createPaymentService({ pool, gateway: gw, postbackUrl: null, fx, withdrawFeePct: 2, instantWithdrawFeePct: instant });
+    createPaymentService({ pool, limits, gateway: gw, postbackUrl: null, fx, withdrawFeePct: 2, instantWithdrawFeePct: instant });
 
   it('charges 7% and goes to the gateway at once, with no admin', async () => {
     const s = make(7);

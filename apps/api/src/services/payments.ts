@@ -26,10 +26,15 @@ import { AppError } from '../lib/errors.js';
 import { brlToUsdCents, FxUnavailableError, usdToBrlCents, type FxService } from '../lib/fx.js';
 import { GatewayError, type ChargeState, type GatewayName, type Headers, type PaymentGateway, type PayoutState } from '../lib/gateway.js';
 import { isoUs } from './orders.js';
+import { rewardDeposit, voidDepositReward } from './referrals.js';
+import { assertNoActiveBonus, forfeitDepositBonus, grantWelcomeBonus } from './bonus.js';
+import { checkCoupon, grantCouponBonus } from './coupons.js';
 
 export interface PaymentLimits {
-  /** BRL cents (the Pix charge). */
+  /** BRL cents (the Pix charge): a floor for when there is no quote. */
   depositMinCents: number;
+  /** USD cents: the smallest deposit, in what it credits at the current quote. */
+  depositMinUsdCents: number;
   /** BRL cents (the Pix charge). */
   depositMaxCents: number;
   /** USD cents (taken from the balance). */
@@ -42,6 +47,7 @@ export interface PaymentLimits {
 
 export const DEFAULT_PAYMENT_LIMITS: PaymentLimits = {
   depositMinCents: 1_000,
+  depositMinUsdCents: 2_000,
   depositMaxCents: 5_000_000,
   withdrawMinCents: 500,
   maxPendingDeposits: 3,
@@ -116,9 +122,10 @@ interface DepositRow {
   fx_rate: string;
   created_at: string;
   paid_at: string | null;
+  coupon_id: number | null;
 }
 const DEPOSIT_COLS = `id, user_id, amount_cents, status, provider, provider_id, pix_code, ${isoUs('expires_at')} as expires_at, credited_cents, fx_rate,
-  ${isoUs('created_at')} as created_at, ${isoUs('paid_at')} as paid_at`;
+  ${isoUs('created_at')} as created_at, ${isoUs('paid_at')} as paid_at, coupon_id`;
 const toDeposit = (r: DepositRow): DepositView => ({
   id: r.id,
   amountCents: Number(r.amount_cents),
@@ -243,6 +250,10 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
   }
 
   /** BRL per dollar for this side, or 503 when no quote can be had. */
+  /** The BRL charge that credits at least the USD minimum at `rate`. */
+  const minDepositBrl = (rate: number): number =>
+    Math.max(limits.depositMinCents, Math.ceil(limits.depositMinUsdCents * rate - 1e-9));
+
   async function currentQuote(side: 'deposit' | 'withdraw'): Promise<number> {
     try {
       const q = await deps.fx.quote();
@@ -341,7 +352,8 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
         enabled: gateway !== null,
         kycStatus: rows[0]?.kyc_status ?? 'none',
         cpf: cpf ? maskCpf(cpf) : null,
-        depositMinCents: limits.depositMinCents,
+        depositMinCents: quote ? minDepositBrl(quote.depositRate) : limits.depositMinCents,
+        depositMinUsdCents: limits.depositMinUsdCents,
         depositMaxCents: limits.depositMaxCents,
         withdrawMinCents: limits.withdrawMinCents,
         withdrawFeePct: feePct,
@@ -362,6 +374,13 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
         );
       }
       const rate = await currentQuote('deposit');
+      if (brlToUsdCents(input.amountCents, rate) < limits.depositMinUsdCents) {
+        throw new AppError(
+          400,
+          ErrorCode.ValidationFailed,
+          `amountCents: o depósito mínimo é ${fmtUsd(limits.depositMinUsdCents)} (${fmt(minDepositBrl(rate))} na cotação de agora).`,
+        );
+      }
 
       const deposit = await inTransaction(pool, async (c) => {
         const u = await c.query<{ name: string; email: string; cpf: string | null }>(
@@ -385,9 +404,11 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
         if (Number(pending.rows[0]?.n) >= limits.maxPendingDeposits) {
           throw new AppError(429, ErrorCode.RateLimited, 'Você já tem depósitos aguardando pagamento. Pague um deles ou aguarde expirar.');
         }
+        // A coupon is checked against the deposit's value in dollars at today's quote.
+        const couponId = input.couponCode ? await checkCoupon(c, userId, input.couponCode, brlToUsdCents(input.amountCents, rate)) : null;
         const ins = await c.query<{ id: string }>(
-          'insert into deposits (user_id, amount_cents, fx_rate) values ($1, $2, $3) returning id',
-          [userId, input.amountCents, rate],
+          'insert into deposits (user_id, amount_cents, fx_rate, coupon_id) values ($1, $2, $3, $4) returning id',
+          [userId, input.amountCents, rate, couponId],
         );
         return { id: ins.rows[0]!.id, payer: { name: user.name, email: user.email, cpf } };
       });
@@ -458,6 +479,7 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
       const id = await inTransaction(pool, async (c) => {
         // Lock the account first so parallel requests are counted one at a time.
         await c.query(`select 1 from accounts where user_id = $1 and kind = 'real' for update`, [userId]);
+        await assertNoActiveBonus(c, userId);
         const open = await c.query<{ n: string }>(
           `select count(*) as n from withdrawals where user_id = $1 and status in ('requested', 'approved', 'processing')`,
           [userId],
@@ -608,13 +630,19 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
           await c.query(`update deposits set status = 'paid', credited_cents = $2, paid_at = now() where id = $1`, [d.id, credit]);
           if (credit > 0) {
             await moveReal(c, d.user_id, credit, 'deposit', `Depósito Pix: ${fmt(paid)} (US$ 1 = ${fmtRate(rate)})`, { depositId: d.id });
+            await rewardDeposit(c, { id: d.id, userId: d.user_id, creditedUsdCents: credit });
+            // The coupon picked for this deposit, if any; otherwise a referred friend's welcome bonus.
+            const viaCoupon =
+              d.coupon_id !== null && (await grantCouponBonus(c, { id: d.id, userId: d.user_id, creditedUsdCents: credit, couponId: d.coupon_id }));
+            if (!viaCoupon) await grantWelcomeBonus(c, { id: d.id, userId: d.user_id, creditedUsdCents: credit });
           }
         } else if (d.status === 'pending' && (s === 'canceled' || s === 'cancelled' || s === 'expired')) {
           await c.query(`update deposits set status = 'expired' where id = $1`, [d.id]);
         } else if (d.status === 'pending' && (s === 'failed' || s === 'refused' || s === 'rejected')) {
           await c.query(`update deposits set status = 'failed' where id = $1`, [d.id]);
         } else if (d.status === 'paid' && (s === 'refunded' || s === 'chargedback' || s === 'chargeback')) {
-          // Money went back to the payer: take it back from the balance, as far as there is balance left.
+          // Money went back to the payer: the bonus it earned is cancelled, and the deposit leaves the balance as far as there is balance left.
+          await forfeitDepositBonus(c, d.id);
           const bal = await c.query<{ b: string }>(
             `select balance_cents as b from accounts where user_id = $1 and kind = 'real' for update`,
             [d.user_id],
@@ -622,6 +650,7 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
           const credited = d.credited_cents !== null ? Number(d.credited_cents) : brlToUsdCents(Number(d.amount_cents), Number(d.fx_rate));
           const take = Math.min(credited, Number(bal.rows[0]?.b ?? 0));
           await c.query(`update deposits set status = 'reversed' where id = $1`, [d.id]);
+          await voidDepositReward(c, d.id);
           const short = credited - take;
           if (take > 0) {
             await moveReal(

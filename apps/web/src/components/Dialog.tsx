@@ -10,12 +10,15 @@ export function Dialog({
   onClose,
   children,
   wide = false,
+  closeButton = false,
 }: {
   open: boolean;
   title: string;
   onClose(): void;
   children: ReactNode;
   wide?: boolean;
+  /** An X next to the title that closes the modal. */
+  closeButton?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -41,14 +44,28 @@ export function Dialog({
         e.preventDefault();
         onClose();
       }}
-      className={`m-auto ${wide ? 'w-[min(900px,calc(100vw-2rem))]' : 'w-[min(440px,calc(100vw-2rem))]'} panel rounded-card border border-border p-0 text-text shadow-[0_30px_80px_-20px_rgb(0_0_0/0.9)] backdrop:bg-bg/70 backdrop:backdrop-blur-sm`}
+      className={`modal-surface m-auto ${wide ? 'w-[min(760px,calc(100vw-2rem))]' : 'w-[min(440px,calc(100vw-2rem))]'} max-h-[calc(100dvh-88px)] overflow-hidden rounded-[16px] border border-white/8 bg-[#15121f] p-0 text-text shadow-[0_24px_60px_rgb(0_0_0/0.5)] backdrop:bg-black/60`}
     >
       {open && (
-        <div className="flex flex-col gap-4 p-5 sm:p-6">
-          <h2 id={titleId} className="text-xl font-bold tracking-tight">
-            {title}
-          </h2>
-          {children}
+        <div className="flex max-h-[inherit] flex-col">
+          <div className="flex min-h-[57px] shrink-0 items-center justify-between gap-3 border-b border-white/8 px-[18px] py-[14px]">
+            <h2 id={titleId} className="text-[15px] font-semibold text-[#d2d0d7]">
+              {title}
+            </h2>
+            {closeButton && (
+              <button
+                type="button"
+                aria-label="Fechar"
+                onClick={onClose}
+                className="-mr-1.5 rounded-full p-1.5 text-muted transition-colors hover:bg-white/10 hover:text-text"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            )}
+          </div>
+          <div className="scrollbar-slim flex min-h-0 flex-col gap-4 overflow-y-auto px-[18px] pt-4 pb-5 *:shrink-0">{children}</div>
         </div>
       )}
     </dialog>

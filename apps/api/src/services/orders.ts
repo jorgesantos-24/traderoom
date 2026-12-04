@@ -3,10 +3,13 @@ import {
   candleExpiry,
   creditCents,
   ErrorCode,
+  splitStake,
+  boostedPayoutPct,
   FEED_STALE_MS,
   isPriceStale,
   parsePriceRecord,
   RedisKeys,
+  vipPayoutPct,
   type AccountKind,
   type CreateOrderInput,
   type Direction,
@@ -16,6 +19,8 @@ import {
   type Page,
 } from '@traderoom/shared';
 import { decodeCursor, encodeCursor } from '../lib/cursor.js';
+import { lockOpenBonus } from './bonus.js';
+import { activeBooster } from './boosters.js';
 import { AppError } from '../lib/errors.js';
 import type { AssetRepo } from './assets.js';
 import type { OrderLimitsRepo } from './order-limits.js';
@@ -216,21 +221,28 @@ export function createOrderService(deps: OrderServiceDeps): OrderService {
           await client.query('rollback');
           return replay(raced, input);
         }
-        if (balance < input.stakeCents) {
-          throw new AppError(400, ErrorCode.InsufficientBalance, 'Saldo insuficiente.');
-        }
+        // Real account with a bonus wallet open: the stake comes from both (see splitStake).
+        const bonus = input.account === 'real' ? await lockOpenBonus(client, userId) : null;
+        const split = splitStake(input.stakeCents, balance, bonus?.balance ?? 0);
+        if (!split) throw new AppError(400, ErrorCode.InsufficientBalance, 'Saldo insuficiente.');
+        const realStake = split.real;
+        const bonusStake = split.bonus;
+        // VIP level: real balance before this stake leaves it; the demo account gets the asset's payout.
+        // A running booster raises real-account orders further.
+        const booster = input.account === 'real' ? await activeBooster(client, userId) : null;
+        const payoutPct = boostedPayoutPct(vipPayoutPct(asset.payoutPct, input.account, balance), booster);
 
         const ins = await client.query<{ id: string }>(
           `insert into orders (user_id, asset_id, direction, stake_cents, payout_pct, duration_sec,
-                               open_price, opens_at, expires_at, idempotency_key, account, override_id)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, (select id from otc_overrides where id = $12::bigint))
+                               open_price, opens_at, expires_at, idempotency_key, account, override_id, bonus_stake_cents, user_booster_id)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, (select id from otc_overrides where id = $12::bigint), $13, $14)
            returning id`,
           [
             userId,
             asset.id,
             input.direction,
             input.stakeCents,
-            asset.payoutPct,
+            payoutPct,
             input.durationSec,
             price.p,
             new Date(openedAt),
@@ -239,16 +251,23 @@ export function createOrderService(deps: OrderServiceDeps): OrderService {
             input.account,
             // Entry on a price the platform set: settled on the shown price, not the real one.
             price.ov && /^\d+$/.test(price.ov) ? price.ov : null,
+            bonusStake,
+            booster?.id ?? null,
           ],
         );
         const orderId = ins.rows[0]?.id;
         if (!orderId) throw new Error('order insert returned no id');
-        const newBalance = balance - input.stakeCents;
-        await client.query('update accounts set balance_cents = $2 where user_id = $1 and kind = $3', [userId, newBalance, input.account]);
-        await client.query(
-          `insert into ledger (user_id, order_id, delta_cents, balance_after, kind, account) values ($1, $2, $3, $4, 'stake', $5)`,
-          [userId, orderId, -input.stakeCents, newBalance, input.account],
-        );
+        if (bonus && bonusStake > 0) {
+          await client.query('update bonuses set balance_cents = balance_cents - $2 where id = $1', [bonus.id, bonusStake]);
+        }
+        if (realStake > 0) {
+          const newBalance = balance - realStake;
+          await client.query('update accounts set balance_cents = $2 where user_id = $1 and kind = $3', [userId, newBalance, input.account]);
+          await client.query(
+            `insert into ledger (user_id, order_id, delta_cents, balance_after, kind, account) values ($1, $2, $3, $4, 'stake', $5)`,
+            [userId, orderId, -realStake, newBalance, input.account],
+          );
+        }
         const view = await findByKey(client, storedKey);
         if (!view) throw new Error('order vanished inside its own transaction');
         await client.query('commit');

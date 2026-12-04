@@ -24,6 +24,8 @@ export const RegisterInput = z.object({
   email,
   password,
   name: z.string().trim().min(1, 'Informe seu nome.').max(80, 'Nome muito longo.'),
+  /** Invite code from a /convite/<code> link; an unknown code is ignored, never an error. */
+  referralCode: z.string().trim().max(32).optional(),
 });
 export type RegisterInput = z.infer<typeof RegisterInput>;
 

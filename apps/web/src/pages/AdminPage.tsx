@@ -9,6 +9,8 @@ import {
   type AdminUserView,
   type AuditAction,
 } from '@traderoom/shared';
+import { BoostersTab } from '../components/AdminBoosters';
+import { CouponsTab } from '../components/AdminCoupons';
 import { IndicatorsTab } from '../components/AdminIndicators';
 import { KycTab } from '../components/AdminKyc';
 import { LogsTab } from '../components/AdminLogs';
@@ -36,6 +38,8 @@ const TABS = [
   { id: 'withdrawals', label: 'Saques' },
   { id: 'assets', label: 'Ativos' },
   { id: 'indicators', label: 'Indicadores' },
+  { id: 'coupons', label: 'Cupons' },
+  { id: 'boosters', label: 'Boosters' },
   { id: 'audit', label: 'Auditoria' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
@@ -129,6 +133,8 @@ export function AdminPage() {
         {tab === 'withdrawals' && <WithdrawalsTab onNotice={setNotice} />}
         {tab === 'assets' && <AssetsTab onNotice={setNotice} />}
         {tab === 'indicators' && <IndicatorsTab onNotice={setNotice} />}
+        {tab === 'coupons' && <CouponsTab onNotice={setNotice} />}
+        {tab === 'boosters' && <BoostersTab onNotice={setNotice} />}
         {tab === 'audit' && <AuditTab />}
       </div>
     </AppShell>

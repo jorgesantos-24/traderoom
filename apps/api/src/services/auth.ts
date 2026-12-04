@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import type pg from 'pg';
 import {
   DEMO_START_CENTS,
@@ -9,6 +10,7 @@ import {
   type UserRole,
 } from '@traderoom/shared';
 import { inTransaction } from '../lib/db.js';
+import { linkReferrer } from './referrals.js';
 import { AppError } from '../lib/errors.js';
 import { hashPassword, verifyDummy, verifyPassword } from '../lib/password.js';
 import { encodeSessionCookie, generateToken, parseSessionCookie, safeEqual, sha256Hex } from '../lib/tokens.js';
@@ -27,7 +29,8 @@ export interface LoginResult {
 }
 
 export interface AuthService {
-  register(input: RegisterInput): Promise<PublicUser>;
+  /** `ip`: where the signup came from (kept to refuse self-invites from the same address). */
+  register(input: RegisterInput, meta?: { ip?: string | null }): Promise<PublicUser>;
   login(input: LoginInput): Promise<LoginResult>;
   /** Returns null for a missing, malformed, expired or forged session, or a blocked user. */
   resolveSession(cookieValue: string | undefined): Promise<SessionInfo | null>;
@@ -60,20 +63,22 @@ function isUniqueViolation(err: unknown, constraint: string): boolean {
 
 export function createAuthService(pool: pg.Pool): AuthService {
   return {
-    async register({ email, password, name }) {
+    async register({ email, password, name, referralCode }, meta) {
+      const ip = meta?.ip && isIP(meta.ip) ? meta.ip : null;
       const passwordHash = await hashPassword(password);
       try {
         return await inTransaction(pool, async (client) => {
           const { rows } = await client.query<UserRow>(
-            `insert into users (email, password_hash, name) values ($1, $2, $3)
+            `insert into users (email, password_hash, name, signup_ip) values ($1, $2, $3, $4)
              returning id, email, name, role, status`,
-            [email, passwordHash, name],
+            [email, passwordHash, name, ip],
           );
           const user = rows[0]!;
           await client.query(`insert into accounts (user_id, kind, balance_cents) values ($1, 'real', 0), ($1, 'demo', $2)`, [
             user.id,
             DEMO_START_CENTS,
           ]);
+          await linkReferrer(client, user.id, referralCode, ip);
           return toPublic(user);
         });
       } catch (err) {

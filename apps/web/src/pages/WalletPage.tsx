@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react';
 import type { LedgerEntryView } from '@traderoom/shared';
 import { AppShell } from '../components/AppShell';
 import { PagedFooter } from '../components/PagedFooter';
+import { BonusSection, WalletBalances } from '../components/BonusCard';
 import { PaymentsHistory } from '../components/Payments';
 import { Card, cx, EmptyState, ErrorState, LoadingState } from '../components/ui';
 import { api } from '../lib/api';
@@ -72,14 +73,21 @@ export function WalletPage() {
         </Card>
       )}
       {wallet.status === 'ready' && (
-        <dl className="mb-4 grid gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
-          <Card className="relative overflow-hidden p-6">
+        <dl
+          className={cx(
+            'mb-4 grid gap-3',
+            account === 'real'
+              ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:grid-rows-2'
+              : 'lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]',
+          )}
+        >
+          <Card className={cx('relative overflow-hidden p-6', account === 'real' && 'lg:row-span-2')}>
             <div
               aria-hidden="true"
               className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full bg-[radial-gradient(circle,var(--glow-soft),transparent_65%)]"
             />
             <dt className="relative flex items-center justify-between gap-2 text-xs font-medium tracking-wide text-muted uppercase">
-              Saldo disponível
+              {account === 'real' ? 'Saldo total' : 'Saldo disponível'}
               <button
                 type="button"
                 onClick={hide.toggle}
@@ -112,9 +120,15 @@ export function WalletPage() {
                 </svg>
               </button>
             </dt>
-            <dd className="tabular relative mt-1 text-4xl font-bold tracking-tight" data-testid="wallet-balance">
-              {hide.money(wallet.data.balanceCents)}
-            </dd>
+            {account === 'real' ? (
+              <div className="relative mt-1">
+                <WalletBalances />
+              </div>
+            ) : (
+              <dd className="tabular relative mt-1 text-4xl font-bold tracking-tight" data-testid="wallet-balance">
+                {hide.money(wallet.data.balanceCents)}
+              </dd>
+            )}
           </Card>
           <Stat
             label="Em ordens abertas"
@@ -128,6 +142,12 @@ export function WalletPage() {
           />
           <Stat label="Ordens abertas" value={String(wallet.data.openOrders)} icon={<path d="M4 19V5m0 14h16M8 15l3-4 3 2 5-6" />} />
         </dl>
+      )}
+
+      {account === 'real' && (
+        <div className="mb-4">
+          <BonusSection />
+        </div>
       )}
 
       {account === 'real' && <PaymentsHistory />}

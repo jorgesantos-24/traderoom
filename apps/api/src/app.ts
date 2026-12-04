@@ -24,6 +24,14 @@ import type { OrderService } from './services/orders.js';
 import type { WalletService } from './services/wallet.js';
 import type { PaymentService } from './services/payments.js';
 import { paymentRoutes } from './routes/payments.js';
+import { referralRoutes } from './routes/referrals.js';
+import { bonusRoutes } from './routes/bonus.js';
+import { boosterRoutes } from './routes/boosters.js';
+import { couponRoutes } from './routes/coupons.js';
+import type { BoosterService } from './services/boosters.js';
+import type { CouponService } from './services/coupons.js';
+import type { BonusService } from './services/bonus.js';
+import type { ReferralService } from './services/referrals.js';
 import { kycRoutes } from './routes/kyc.js';
 import { otcOverrideRoutes } from './routes/otc-override.js';
 import type { OtcOverrideService } from './services/otc-override.js';
@@ -52,6 +60,14 @@ export interface AppDeps {
   payments: PaymentService;
   kyc: KycService;
   otcOverride: OtcOverrideService;
+  /** "Indique e ganhe"; left out by tests that do not need it. */
+  referrals?: ReferralService;
+  /** Welcome bonus of referred friends; left out by tests that do not need it. */
+  bonus?: BonusService;
+  /** Deposit bonus coupons; left out by tests that do not need them. */
+  coupons?: CouponService;
+  /** Payout boosters; left out by tests that do not need them. */
+  boosters?: BoosterService;
   metrics: Registry;
 }
 
@@ -140,6 +156,10 @@ export async function buildApp(deps: AppDeps, opts: AppOptions): Promise<Fastify
   otcOverrideRoutes(app, { otcOverride: deps.otcOverride, metrics: deps.metrics });
   paymentRoutes(app, { payments: deps.payments, metrics: deps.metrics });
   kycRoutes(app, { kyc: deps.kyc });
+  if (deps.referrals) referralRoutes(app, { referrals: deps.referrals });
+  if (deps.bonus) bonusRoutes(app, { bonus: deps.bonus });
+  if (deps.coupons) couponRoutes(app, { coupons: deps.coupons });
+  if (deps.boosters) boosterRoutes(app, { boosters: deps.boosters });
   metricsRoute(app, deps.metrics);
   opts.extend?.(app);
 

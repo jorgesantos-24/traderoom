@@ -1,11 +1,22 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { candleExpiry, type AccountKind, type AssetView, type Direction, type OrderLimitsView, type OrderView } from '@traderoom/shared';
+import {
+  boostedPayoutPct,
+  candleExpiry,
+  vipPayoutPct,
+  type AccountKind,
+  type AssetView,
+  type Direction,
+  type OrderLimitsView,
+  type OrderView,
+} from '@traderoom/shared';
 import { api, ApiError, newIdempotencyKey } from '../lib/api';
 import { serverClock } from '../lib/clock';
 import type { FeedStatus, Quote } from '../lib/feed';
 import { formatDuration, formatMoney, formatPrice, parseMoneyToCents, TIME_ZONE } from '../lib/format';
 import { expectedProfitCents } from '../lib/orders';
 import { playOrderSound, unlockSound } from '../lib/sound';
+import { clockLeft, useBoosters, useTicking } from '../lib/boosters';
+import { BoltIcon } from './Boosters';
 import { cx, FormMessage, Spinner } from './ui';
 
 /** Next/previous allowed expiry; stays put at either end of the list. */
@@ -31,6 +42,8 @@ interface Props {
   quote: Quote | null;
   feedStatus: FeedStatus;
   balanceCents: number | null;
+  /** Bonus wallet, which real-account orders also use. Default 0. */
+  bonusCents?: number;
   onPlaced(order: OrderView): void;
   /** Picked expiry (seconds); kept by the page so the chart can draw it. */
   durationSec: number;
@@ -116,7 +129,18 @@ function Steppers({
 }
 
 /** Kyden-style order column: Invest, Expiração, Lucro, then the big ACIMA / ABAIXO buttons. */
-export function OrderPanel({ account, asset, limits, quote, feedStatus, balanceCents, onPlaced, durationSec, onDurationChange }: Props) {
+export function OrderPanel({
+  account,
+  asset,
+  limits,
+  quote,
+  feedStatus,
+  balanceCents,
+  bonusCents = 0,
+  onPlaced,
+  durationSec,
+  onDurationChange,
+}: Props) {
   const ids = useId();
   const [stakeText, setStakeText] = useState(() => String(limits.minStakeCents / 100).replace('.', ','));
   const setDurationSec = onDurationChange;
@@ -148,8 +172,18 @@ export function OrderPanel({ account, asset, limits, quote, feedStatus, balanceC
 
   const durationIdx = limits.durationsSec.indexOf(durationSec);
   const stakeCents = parseMoneyToCents(stakeText);
-  const reason = blockReason({ feedStatus, quote, balanceCents, stakeCents, limits });
-  const profit = stakeCents ? expectedProfitCents(stakeCents, asset.payoutPct) : 0;
+  // The bonus wallet covers what the real balance lacks (the server takes the real balance first).
+  const available = balanceCents === null ? null : balanceCents + (account === 'real' ? bonusCents : 0);
+  const reason = blockReason({ feedStatus, quote, balanceCents: available, stakeCents, limits });
+  // Real account: the VIP level adds to the asset's payout, as the API does when the order is sent.
+  const basePct = vipPayoutPct(asset.payoutPct, account, balanceCents ?? 0);
+  // A running booster raises it further, on the real account only (as the API does).
+  const boosters = useBoosters();
+  const running = account === 'real' ? (boosters?.active ?? null) : null;
+  const tick = useTicking(running !== null);
+  const booster = running && Date.parse(running.endsAt) > tick ? running : null;
+  const payoutPct = boostedPayoutPct(basePct, booster);
+  const profit = stakeCents ? expectedProfitCents(stakeCents, payoutPct) : 0;
 
   const place = async (direction: Direction) => {
     if (reason || stakeCents === null || sending) return;
@@ -264,14 +298,33 @@ export function OrderPanel({ account, asset, limits, quote, feedStatus, balanceC
         </div>
       </div>
 
-      <div className="flex items-baseline justify-center gap-3 py-1 text-up lg:flex-col lg:items-center lg:gap-0 lg:pt-3 lg:pb-1">
+      <div
+        className={cx(
+          'flex items-baseline justify-center gap-3 py-1 lg:flex-col lg:items-center lg:gap-0 lg:pt-3 lg:pb-1',
+          booster ? 'text-warn' : 'text-up',
+        )}
+      >
         <span className="flex items-center gap-1 text-[12px] text-text">
           Lucro <HelpDot />
         </span>
-        <span className="tabular text-[26px] leading-none font-light lg:mt-2.5 lg:text-[38px]">
-          +{asset.payoutPct}
+        <span
+          className={cx(
+            'tabular flex items-center leading-none lg:mt-2.5',
+            booster ? 'text-[26px] font-bold lg:text-[38px]' : 'text-[26px] font-light lg:text-[38px]',
+          )}
+          title={booster ? `Booster ${booster.name} ativo` : undefined}
+        >
+          {booster && <BoltIcon className="mr-0.5 size-5 lg:size-7" />}
+          {booster ? '' : '+'}
+          {payoutPct}
           <span className="text-[20px] lg:text-[26px]">%</span>
         </span>
+        {booster && (
+          <span className="tabular flex items-center gap-1.5 text-[11px] font-semibold lg:mt-1.5 lg:flex-col lg:gap-0">
+            <span>+{payoutPct - basePct}%</span>
+            <span className="text-muted">{clockLeft(Date.parse(booster.endsAt) - tick)}</span>
+          </span>
+        )}
         <span className="tabular text-[15px] font-bold lg:mt-2.5 lg:text-[17px]" aria-label="Lucro se acertar">
           {stakeCents ? `+${formatMoney(profit)}` : '—'}
         </span>

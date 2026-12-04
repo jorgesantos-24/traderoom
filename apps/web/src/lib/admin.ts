@@ -15,6 +15,10 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   'otc.override.release': 'Intervenção OTC solta',
   'indicator.grant': 'Indicador liberado',
   'indicator.revoke': 'Indicador retirado',
+  'coupon.create': 'Cupom criado',
+  'coupon.update': 'Cupom alterado',
+  'booster.create': 'Booster criado',
+  'booster.update': 'Booster alterado',
 };
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -53,6 +57,14 @@ export function describeAudit(e: Pick<AuditEntryView, 'action' | 'payload'>): st
       if (!str(p.email) || !ind) break;
       return `${str(p.email)}: ${(PREMIUM_INDICATOR_LABEL as Record<string, string>)[ind] ?? ind}`;
     }
+    case 'booster.create':
+    case 'booster.update':
+      if (!str(p.name)) break;
+      return `${str(p.name)}: ${p.kind === 'fixed' ? '' : '+'}${String(p.pct)}% por ${String(p.durationMin)} min, ${formatMoney(num(p.priceCents) ?? 0)}${p.active === false ? ' (inativo)' : ''}`;
+    case 'coupon.create':
+    case 'coupon.update':
+      if (!str(p.code)) break;
+      return `${str(p.code)}: +${String(p.pct)}%, mínimo ${formatMoney(num(p.minDepositCents) ?? 0)}, máximo ${formatMoney(num(p.maxBonusCents) ?? 0)}, ${String(p.rolloverMultiplier)}x${p.active === false ? ' (inativo)' : ''}`;
     case 'otc.override.release':
       if (!str(p.symbol)) break;
       return `${str(p.symbol)}: alvo ${str(p.targetPrice)} solto`;

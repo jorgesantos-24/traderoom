@@ -40,6 +40,12 @@ function describe(e: AdminActivityView): { tone: 'up' | 'down' | 'brand' | 'warn
       return { tone: 'warn', icon: '↑', title: 'Saque solicitado' };
     case 'withdrawal_return':
       return { tone: 'muted', icon: '↺', title: 'Saque devolvido' };
+    case 'referral':
+      return { tone: 'up', icon: '♥', title: 'Bônus de indicação (1%)' };
+    case 'bonus_transfer':
+      return { tone: 'up', icon: '🎁', title: 'Bônus transferido para a carteira real' };
+    case 'booster':
+      return { tone: 'warn', icon: '⚡', title: 'Booster comprado' };
     default:
       return { tone: e.deltaCents >= 0 ? 'up' : 'down', icon: '±', title: LEDGER_LABEL[e.kind] ?? e.kind };
   }

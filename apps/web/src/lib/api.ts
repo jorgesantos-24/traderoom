@@ -41,6 +41,14 @@ import {
   type Page,
   type PublicOverrideState,
   type PublicUser,
+  type ReferralSummary,
+  type BonusState,
+  type CouponsResponse,
+  type AdminCouponView,
+  type AdminCouponInput,
+  type BoostersResponse,
+  type AdminBoosterView,
+  type AdminBoosterInput,
   type WalletView,
 } from '@traderoom/shared';
 import { parseServerTime, serverClock } from './clock';
@@ -166,8 +174,15 @@ export const api = {
     csrfToken = r.csrfToken;
     return r.user;
   },
-  register: (name: string, email: string, password: string) =>
-    request<{ user: PublicUser }>('POST', '/api/auth/register', { body: { name, email, password }, expectAnon: true }),
+  register: (name: string, email: string, password: string, referralCode?: string | null) =>
+    request<{ user: PublicUser }>('POST', '/api/auth/register', {
+      body: { name, email, password, ...(referralCode ? { referralCode } : {}) },
+      expectAnon: true,
+    }),
+  referrals: () => request<ReferralSummary>('GET', '/api/referrals'),
+  bonus: () => request<BonusState>('GET', '/api/bonus'),
+  cancelBonus: () => request<BonusState>('POST', '/api/bonus/cancel'),
+  transferBonus: () => request<BonusState>('POST', '/api/bonus/transfer'),
   logout: () => request<void>('POST', '/api/auth/logout', { expectAnon: true }),
   forgot: (email: string) => request<void>('POST', '/api/auth/forgot', { body: { email }, expectAnon: true }),
   reset: (token: string, password: string) => request<void>('POST', '/api/auth/reset', { body: { token, password }, expectAnon: true }),
@@ -193,8 +208,15 @@ export const api = {
     request<Page<OrderView>>('GET', `/api/orders/history${qs(q)}`),
 
   payments: () => request<{ info: PaymentsInfo; deposits: DepositView[]; withdrawals: WithdrawalView[] }>('GET', '/api/payments'),
-  createDeposit: async (amountCents: number, cpf?: string) =>
-    (await request<{ deposit: DepositView }>('POST', '/api/deposits', { body: { amountCents, ...(cpf ? { cpf } : {}) } })).deposit,
+  createDeposit: async (amountCents: number, cpf?: string, couponCode?: string | null) =>
+    (
+      await request<{ deposit: DepositView }>('POST', '/api/deposits', {
+        body: { amountCents, ...(cpf ? { cpf } : {}), ...(couponCode ? { couponCode } : {}) },
+      })
+    ).deposit,
+  coupons: () => request<CouponsResponse>('GET', '/api/coupons'),
+  boosters: () => request<BoostersResponse>('GET', '/api/boosters'),
+  buyBooster: (id: number) => request<BoostersResponse>('POST', `/api/boosters/${id}/buy`),
   deposit: async (id: string) => (await request<{ deposit: DepositView }>('GET', `/api/deposits/${encodeURIComponent(id)}`)).deposit,
   kyc: () => request<KycStateView>('GET', '/api/kyc'),
   uploadKycFile: (kind: KycFileKind, image: Blob) => request<KycStateView>('PUT', `/api/kyc/files/${kind}`, { raw: image }),
@@ -227,6 +249,16 @@ export const api = {
           body: decision === 'reject' ? { reason } : {},
         })
       ).submission,
+    coupons: async () => (await request<{ coupons: AdminCouponView[] }>('GET', '/api/admin/coupons')).coupons,
+    createCoupon: async (input: AdminCouponInput) =>
+      (await request<{ coupon: AdminCouponView }>('POST', '/api/admin/coupons', { body: input })).coupon,
+    updateCoupon: async (id: number, input: AdminCouponInput) =>
+      (await request<{ coupon: AdminCouponView }>('PUT', `/api/admin/coupons/${id}`, { body: input })).coupon,
+    boosters: async () => (await request<{ boosters: AdminBoosterView[] }>('GET', '/api/admin/boosters')).boosters,
+    createBooster: async (input: AdminBoosterInput) =>
+      (await request<{ booster: AdminBoosterView }>('POST', '/api/admin/boosters', { body: input })).booster,
+    updateBooster: async (id: number, input: AdminBoosterInput) =>
+      (await request<{ booster: AdminBoosterView }>('PUT', `/api/admin/boosters/${id}`, { body: input })).booster,
     withdrawals: (q: { status: 'open' | 'all'; cursor?: string; limit?: number }) =>
       request<Page<AdminWithdrawalView>>('GET', `/api/admin/withdrawals${qs(q)}`),
     withdrawalAction: async (id: string, action: 'approve' | 'reject' | 'refresh', note?: string) =>

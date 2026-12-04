@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import pg from 'pg';
+import { dismissBonusPopup } from './popup';
 import { resetAuthRateLimits } from './rate-limits';
 
 const ENV_FILE = new URL('../../../.env', import.meta.url);
@@ -63,6 +64,7 @@ test.afterAll(async () => {
 
 test('register → login → order → settlement → updated balance', async ({ page }) => {
   test.setTimeout(240_000);
+  await dismissBonusPopup(page);
   // Register.
   await page.goto('/register');
   await expect(page.getByRole('heading', { name: 'Criar conta' })).toBeVisible();
@@ -141,7 +143,7 @@ test('register → login → order → settlement → updated balance', async ({
 
   // Wallet and history agree.
   await page.getByRole('button', { name: 'Mais' }).click();
-  await page.getByRole('link', { name: 'Carteira' }).click();
+  await page.getByRole('complementary', { name: 'Mais' }).getByRole('link', { name: 'Carteira' }).click();
   await expect.poll(async () => ((await page.getByTestId('wallet-balance').textContent()) ?? '').replace(/ /g, ' ')).toBe(brl(finalCents));
   // credit + stake, plus payout or refund unless the order lost.
   await expect(page.getByTestId('ledger-row')).toHaveCount(settled.status === 'lost' ? 2 : 3);

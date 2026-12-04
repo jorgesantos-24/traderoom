@@ -32,6 +32,7 @@ interface WalletRow {
   currency: string;
   open_stake: string;
   open_orders: string;
+  bonus: string;
 }
 
 const toView = (r: WalletRow): WalletView => ({
@@ -40,13 +41,16 @@ const toView = (r: WalletRow): WalletView => ({
   currency: r.currency,
   openStakeCents: Number(r.open_stake),
   openOrders: Number(r.open_orders),
+  bonusCents: Number(r.bonus),
 });
 
 export function createWalletService(pool: pg.Pool): WalletService {
   async function load(userId: string): Promise<WalletView[]> {
     const { rows } = await pool.query<WalletRow>(
       `select a.kind, a.balance_cents, a.currency,
-              coalesce(sum(o.stake_cents), 0) as open_stake, count(o.id) as open_orders
+              coalesce(sum(o.stake_cents), 0) as open_stake, count(o.id) as open_orders,
+              case when a.kind = 'real' then coalesce((select sum(b.balance_cents) from bonuses b
+                where b.user_id = a.user_id and b.status in ('active', 'completed')), 0) else 0 end as bonus
          from accounts a
          left join orders o on o.user_id = a.user_id and o.account = a.kind and o.status = 'open'
         where a.user_id = $1

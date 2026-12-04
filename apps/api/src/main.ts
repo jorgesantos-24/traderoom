@@ -23,6 +23,10 @@ import { createPaymentService } from './services/payments.js';
 import { createKycService } from './services/kyc.js';
 import { createFirebaseKycStore } from './lib/kyc-storage.js';
 import { createOtcOverrideService } from './services/otc-override.js';
+import { createReferralService } from './services/referrals.js';
+import { createBonusService } from './services/bonus.js';
+import { createBoosterService } from './services/boosters.js';
+import { createCouponService } from './services/coupons.js';
 
 const config = loadConfig();
 const pool = createPool(config);
@@ -35,6 +39,7 @@ const kycBlobs = config.FIREBASE_STORAGE_BUCKET
   ? await createFirebaseKycStore({ bucket: config.FIREBASE_STORAGE_BUCKET, credentialsFile: config.FIREBASE_CREDENTIALS_FILE })
   : null;
 const kyc = createKycService({ pool, blobs: kycBlobs });
+const referrals = createReferralService(pool);
 const limits = createOrderLimitsRepo(pool);
 // Set once the app (and its logger) exists.
 let logScheduleError: (err: unknown, orderId: string) => void = () => {};
@@ -120,6 +125,10 @@ const app = await buildApp(
     payments,
     kyc,
     otcOverride: createOtcOverrideService({ pool, redis }),
+    referrals,
+    bonus: createBonusService(pool),
+    coupons: createCouponService(pool),
+    boosters: createBoosterService(pool),
     metrics,
   },
   {

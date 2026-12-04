@@ -109,6 +109,10 @@ export const STATUS_LABEL = { open: 'Aberta', won: 'Ganhou', lost: 'Perdeu', voi
 
 export const ACCOUNT_LABEL = { real: 'Conta real', demo: 'Conta demo' } as const;
 
+/** Balance shown for an account: on the real account, the real balance and the bonus wallet together. */
+export const shownBalanceCents = (w: { account: string; balanceCents: number; bonusCents: number }): number =>
+  w.account === 'real' ? w.balanceCents + w.bonusCents : w.balanceCents;
+
 export const LEDGER_LABEL = {
   credit: 'Crédito',
   debit: 'Débito',
@@ -120,6 +124,9 @@ export const LEDGER_LABEL = {
   deposit_reversal: 'Estorno de depósito',
   withdrawal: 'Saque',
   withdrawal_return: 'Saque devolvido',
+  referral: 'Indicação',
+  bonus_transfer: 'Bônus transferido',
+  booster: 'Booster',
 } as const;
 
 export const DEPOSIT_STATUS_LABEL = {

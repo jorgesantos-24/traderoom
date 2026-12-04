@@ -19,7 +19,7 @@ export function authRoutes(app: FastifyInstance, { auth, mailer, publicOrigin }:
   // TEMP: no rate limit at all (not even the global one); restore { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }
   app.post('/api/auth/register', { config: { rateLimit: false } }, async (req, reply) => {
     const input = RegisterInput.parse(req.body);
-    const user = await auth.register(input);
+    const user = await auth.register(input, { ip: req.ip });
     return reply.status(201).send({ user });
   });
 

@@ -79,6 +79,10 @@ export const AUDIT_ACTIONS = [
   'otc.override.release',
   'indicator.grant',
   'indicator.revoke',
+  'coupon.create',
+  'coupon.update',
+  'booster.create',
+  'booster.update',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -207,9 +211,9 @@ export const ACTIVITY_GROUPS = ['trades', 'deposits', 'withdrawals', 'adjustment
 export type ActivityGroup = (typeof ACTIVITY_GROUPS)[number];
 export const ACTIVITY_GROUP_KINDS: Record<ActivityGroup, readonly LedgerKind[]> = {
   trades: ['stake', 'payout', 'refund'],
-  deposits: ['deposit', 'deposit_reversal'],
+  deposits: ['deposit', 'deposit_reversal', 'referral'],
   withdrawals: ['withdrawal', 'withdrawal_return'],
-  adjustments: ['credit', 'debit', 'adjust'],
+  adjustments: ['credit', 'debit', 'adjust', 'bonus_transfer', 'booster'],
 };
 
 export const AdminActivityQuery = z.object({
