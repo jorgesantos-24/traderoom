@@ -499,7 +499,9 @@ export const SIGNAL_DEFAULTS = {
   room: 'channel',
   sessions: SESSIONS,
   picker: 'trend',
-  symbols: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT'],
+  // BNB and DOGE since 2026-12-04. Both pickers rank by the move against each asset's own volatility, so a
+  // more volatile pair is not favored; an asset with too little recorded history is skipped until it has enough.
+  symbols: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'BNBUSDT', 'DOGEUSDT'],
   expirySec: 300,
   gales: 2,
   stopLoss: 2,
