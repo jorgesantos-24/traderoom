@@ -12,6 +12,7 @@ import {
 import { api, ApiError } from '../lib/api';
 import {
   brlToUsdCents,
+  depositBrlCents,
   DEPOSIT_STATUS_LABEL,
   formatBrl,
   formatDateTime,
@@ -63,7 +64,8 @@ function KycGate({ info, onClose }: { info: PaymentsInfo; onClose(): void }) {
     </div>
   );
 }
-const DEPOSIT_PRESETS = [15_000, 25_000, 50_000, 100_000, 250_000];
+/** Quick amounts, in dollars (USD cents): the client types what reaches the balance. */
+const DEPOSIT_PRESETS = [2_000, 5_000, 10_000, 20_000, 50_000];
 const POLL_MS = 4000;
 
 /** Loads limits and the CPF on file each time a dialog opens. */
@@ -127,12 +129,12 @@ export function DepositDialog({ open, onClose, coupon = null }: { open: boolean;
     setCouponCode(coupon);
   }, [open, coupon]);
 
-  // A coupon picked in the popup: start at its minimum deposit, in reais at today's quote.
+  // A coupon picked in the popup: start at its minimum deposit (in dollars, like the field).
   const picked = coupon ? coupons?.coupons.find((c) => c.code === coupon) : undefined;
   const rate = info?.depositRate ?? null;
   useEffect(() => {
     if (!open || !picked || !rate) return;
-    setAmount(centsToText(Math.max(info?.depositMinCents ?? 0, Math.ceil((picked.minDepositCents * rate) / 100) * 100)));
+    setAmount(centsToText(Math.max(info?.depositMinUsdCents ?? 0, picked.minDepositCents)));
   }, [open, picked, rate]);
 
   useEffect(() => {
@@ -159,16 +161,18 @@ export function DepositDialog({ open, onClose, coupon = null }: { open: boolean;
     return () => clearInterval(t);
   }, [waitingId, refreshWallet, setAccount]);
 
+  // Dollars typed (what reaches the balance); the Pix is the reais of that at the quote, set by the server.
   const cents = parseMoneyToCents(amount);
+  const brl = cents !== null && rate ? depositBrlCents(cents, rate) : null;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!info || cents === null) return;
-    if (cents < info.depositMinCents) {
-      setError(`O depósito mínimo é ${formatMoney(info.depositMinUsdCents)} (${formatBrl(info.depositMinCents)} na cotação de agora).`);
+    if (cents < info.depositMinUsdCents) {
+      setError(`O depósito mínimo é ${formatMoney(info.depositMinUsdCents)}.`);
       return;
     }
-    if (cents > info.depositMaxCents) {
-      setError(`O depósito máximo é ${formatBrl(info.depositMaxCents)}.`);
+    if (rate && brl !== null && brl > info.depositMaxCents) {
+      setError(`O depósito máximo é ${formatMoney(brlToUsdCents(info.depositMaxCents, rate))}.`);
       return;
     }
     setBusy(true);
@@ -219,27 +223,27 @@ export function DepositDialog({ open, onClose, coupon = null }: { open: boolean;
                   cents === p ? 'border-up bg-up/10 text-up' : 'border-border text-muted hover:text-text',
                 )}
               >
-                {formatBrl(p)}
+                {formatMoney(p)}
               </button>
             ))}
           </div>
           <Field
-            label="Valor (R$)"
+            label="Valor (US$)"
             inputMode="decimal"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            hint={`Mínimo ${formatMoney(info.depositMinUsdCents)} (${formatBrl(info.depositMinCents)}). Você paga em reais e o saldo entra em dólares.`}
+            hint={`Mínimo ${formatMoney(info.depositMinUsdCents)}. Digite em dólares: o Pix é gerado em reais pela cotação de agora.`}
           />
           <ConversionBox
             rate={info.depositRate}
-            label="Você recebe na conta real"
-            value={cents !== null && info.depositRate ? formatMoney(brlToUsdCents(cents, info.depositRate)) : '—'}
+            label="Você paga via Pix"
+            value={brl !== null ? formatBrl(brl) : '—'}
           />
           <CouponBox
             data={coupons}
             code={couponCode}
             onChange={setCouponCode}
-            depositUsdCents={cents !== null && info.depositRate ? brlToUsdCents(cents, info.depositRate) : null}
+            depositUsdCents={cents}
           />
           {info.cpf ? (
             <p className="text-xs text-muted">CPF do pagador: {info.cpf}</p>

@@ -70,14 +70,24 @@ export function withdrawalFeeCents(amountCents: number, pct: number): number {
 const cents = (what: string) =>
   z.number(`Informe o valor ${what}.`).int('O valor deve ser em centavos inteiros.').positive('O valor deve ser positivo.');
 
-export const CreateDepositInput = z.object({
-  /** Reais (BRL cents) the Pix charge is for; the balance is credited in dollars. */
-  amountCents: cents('do depósito'),
-  /** Needed only while the user has no CPF on file. */
-  cpf: z.string().trim().max(20).optional(),
-  /** Bonus coupon for this deposit, applied when it is paid. */
-  couponCode: z.string().trim().toUpperCase().max(32).optional(),
-});
+export const CreateDepositInput = z
+  .object({
+    /**
+     * Dollars (USD cents) the client wants in the balance. The server turns them into the Pix charge in reais at
+     * the quote of the moment (rounded up to the centavo, so at least this much is credited).
+     */
+    usdCents: cents('do depósito').optional(),
+    /** Reais (BRL cents) the Pix charge is for. Older screens still send this; new ones send usdCents. */
+    amountCents: cents('do depósito').optional(),
+    /** Needed only while the user has no CPF on file. */
+    cpf: z.string().trim().max(20).optional(),
+    /** Bonus coupon for this deposit, applied when it is paid. */
+    couponCode: z.string().trim().toUpperCase().max(32).optional(),
+  })
+  .refine((v) => (v.usdCents === undefined) !== (v.amountCents === undefined), {
+    message: 'Informe o valor do depósito.',
+    path: ['usdCents'],
+  });
 export type CreateDepositInput = z.infer<typeof CreateDepositInput>;
 
 export const CreateWithdrawalInput = z.object({

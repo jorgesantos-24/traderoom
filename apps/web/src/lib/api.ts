@@ -208,10 +208,11 @@ export const api = {
     request<Page<OrderView>>('GET', `/api/orders/history${qs(q)}`),
 
   payments: () => request<{ info: PaymentsInfo; deposits: DepositView[]; withdrawals: WithdrawalView[] }>('GET', '/api/payments'),
-  createDeposit: async (amountCents: number, cpf?: string, couponCode?: string | null) =>
+  /** usdCents: dollars to credit; the server makes the Pix in reais at the quote of the moment. */
+  createDeposit: async (usdCents: number, cpf?: string, couponCode?: string | null) =>
     (
       await request<{ deposit: DepositView }>('POST', '/api/deposits', {
-        body: { amountCents, ...(cpf ? { cpf } : {}), ...(couponCode ? { couponCode } : {}) },
+        body: { usdCents, ...(cpf ? { cpf } : {}), ...(couponCode ? { couponCode } : {}) },
       })
     ).deposit,
   coupons: () => request<CouponsResponse>('GET', '/api/coupons'),

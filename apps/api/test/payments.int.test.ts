@@ -187,6 +187,35 @@ describe('deposits', () => {
     expect(dep).toMatchObject({ usdCents: 2000 });
   });
 
+  describe('typed in dollars', () => {
+    it('charges the reais of the dollars at the quote and credits exactly them', async () => {
+      const user = await newUser();
+      const dep = await svc.createDeposit(user, { usdCents: 2500, cpf: freshCpf() });
+      // Quote 5: US$ 25 = R$ 125.
+      expect(dep).toMatchObject({ amountCents: 12_500, usdCents: 2500, fxRate: 5 });
+      expect(gw.charges.at(-1)).toMatchObject({ externalId: dep.id, amountCents: 12_500 });
+      await svc.applyChargeState({ providerId: `inv-${dep.id}`, externalId: dep.id, status: 'paid', amountCents: 12_500 });
+      expect(await real(user)).toBe(2500);
+    });
+
+    it('rounds the reais up, so the credit is never below what was typed', async () => {
+      const user = await newUser();
+      const odd = createPaymentService({ pool, limits, gateway: gw, postbackUrl: null, fx: fixedFx(5.4321, 5.3) });
+      const dep = await odd.createDeposit(user, { usdCents: 3333, cpf: freshCpf() });
+      // 3333 × 5.4321 = 18105.19… → R$ 181,06; back to dollars: floor(18106 / 5.4321) = 3333.
+      expect(dep).toMatchObject({ amountCents: 18_106, usdCents: 3333 });
+    });
+
+    it('applies the dollar minimum and the maximum', async () => {
+      const user = await newUser();
+      const strict = createPaymentService({ pool, gateway: gw, postbackUrl: null, fx });
+      await expect(strict.createDeposit(user, { usdCents: 1999, cpf: freshCpf() })).rejects.toThrow(/mínimo é US\$\s?20,00/);
+      await expect(strict.createDeposit(user, { usdCents: 2000, cpf: freshCpf() })).resolves.toMatchObject({ amountCents: 10_000 });
+      // Default maximum R$ 50.000 = US$ 10.000 at quote 5.
+      await expect(strict.createDeposit(user, { usdCents: 1_000_001, cpf: freshCpf() })).rejects.toThrow(/máximo é US\$\s?10\.000,00/);
+    });
+  });
+
   it('shows the quote and pauses deposits and withdrawals without one', async () => {
     const user = await newUser(10_000);
     expect(await svc.info(user)).toMatchObject({ depositRate: 5, withdrawRate: 4.9 });

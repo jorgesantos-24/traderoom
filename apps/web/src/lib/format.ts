@@ -165,3 +165,5 @@ export const KYC_FILE_LABEL = {
   doc_back: 'Verso do documento',
   selfie: 'Selfie com o documento',
 } as const;
+/** Reais of the Pix that credits `usdCents` at `rate`: rounded up to the centavo (same as the server). */
+export const depositBrlCents = (usdCents: number, brlPerUsd: number): number => Math.ceil(usdCents * brlPerUsd - 1e-9);

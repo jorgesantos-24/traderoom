@@ -366,15 +366,18 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
     async createDeposit(userId, input) {
       if (!gateway) throw disabled();
       // Deposits need no KYC; only withdrawals do.
-      if (input.amountCents < limits.depositMinCents || input.amountCents > limits.depositMaxCents) {
+      // Typed in dollars (current screens): the Pix is that much in reais at the quote of the moment, rounded up to
+      // the centavo so the credit (floored back to dollars at the same rate) is never below what was typed.
+      const rate = await currentQuote('deposit');
+      const amountCents = input.usdCents !== undefined ? Math.ceil(input.usdCents * rate - 1e-9) : input.amountCents!;
+      if (amountCents > limits.depositMaxCents) {
         throw new AppError(
           400,
           ErrorCode.ValidationFailed,
-          `amountCents: o depósito deve ser entre ${fmt(limits.depositMinCents)} e ${fmt(limits.depositMaxCents)}.`,
+          `amountCents: o depósito máximo é ${fmtUsd(brlToUsdCents(limits.depositMaxCents, rate))} (${fmt(limits.depositMaxCents)} na cotação de agora).`,
         );
       }
-      const rate = await currentQuote('deposit');
-      if (brlToUsdCents(input.amountCents, rate) < limits.depositMinUsdCents) {
+      if (amountCents < limits.depositMinCents || brlToUsdCents(amountCents, rate) < limits.depositMinUsdCents) {
         throw new AppError(
           400,
           ErrorCode.ValidationFailed,
@@ -405,10 +408,10 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
           throw new AppError(429, ErrorCode.RateLimited, 'Você já tem depósitos aguardando pagamento. Pague um deles ou aguarde expirar.');
         }
         // A coupon is checked against the deposit's value in dollars at today's quote.
-        const couponId = input.couponCode ? await checkCoupon(c, userId, input.couponCode, brlToUsdCents(input.amountCents, rate)) : null;
+        const couponId = input.couponCode ? await checkCoupon(c, userId, input.couponCode, brlToUsdCents(amountCents, rate)) : null;
         const ins = await c.query<{ id: string }>(
           'insert into deposits (user_id, amount_cents, fx_rate, coupon_id) values ($1, $2, $3, $4) returning id',
-          [userId, input.amountCents, rate, couponId],
+          [userId, amountCents, rate, couponId],
         );
         return { id: ins.rows[0]!.id, payer: { name: user.name, email: user.email, cpf } };
       });
@@ -416,7 +419,7 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
       try {
         const charge = await gateway.createPixCharge({
           externalId: deposit.id,
-          amountCents: input.amountCents,
+          amountCents,
           payer: deposit.payer,
           postbackUrl: deps.postbackUrl,
         });
