@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { BONUS_ROLLOVER, REFERRAL_PCT, referralPath, type ReferralSummary } from '@traderoom/shared';
+import { BONUS_ROLLOVER, REFERRAL_REWARD_CENTS, referralPath, type ReferralSummary } from '@traderoom/shared';
 import { api, ApiError } from '../lib/api';
 import { formatMoney } from '../lib/format';
 import { Dialog } from './Dialog';
 import { cx, Spinner } from './ui';
+
+const REWARD = formatMoney(REFERRAL_REWARD_CENTS);
 
 const DATE = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -71,7 +73,7 @@ export function ReferralDialog({ open, onClose }: { open: boolean; onClose(): vo
       <figure className="overflow-hidden rounded-[16px]">
         <img src={REFERRAL_BANNER} alt="" width={1465} height={714} className="block h-auto w-full" />
         <figcaption className="sr-only">
-          Indique um amigo e ganhe {REFERRAL_PCT}% do depósito. Seu amigo ganha até 100% de bônus no primeiro depósito.
+          Indique um amigo e ganhe {REWARD}. Seu amigo ganha até 100% de bônus no primeiro depósito.
           Compartilhe a KydenInvest com quem você confia.
         </figcaption>
       </figure>
@@ -113,7 +115,7 @@ export function ReferralDialog({ open, onClose }: { open: boolean; onClose(): vo
           {[
             'Envie seu link para um amigo de confiança',
             'Ele cria a conta pelo link e ganha até 100% de bônus no primeiro depósito',
-            `Você ganha ${REFERRAL_PCT}% de cada depósito dele`,
+            `Você ganha ${REWARD} no saldo real quando ele fizer o primeiro depósito`,
           ].map((t, i) => (
             <li key={t} className="flex gap-3 rounded-card border border-border p-4 text-[14px] leading-snug">
               <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-up/15 text-[12px] font-bold text-up">
@@ -143,8 +145,8 @@ export function ReferralDialog({ open, onClose }: { open: boolean; onClose(): vo
           </div>
         ) : data.friends.length === 0 ? (
           <p className="rounded-card border border-dashed border-border p-5 text-[14px] leading-relaxed text-muted">
-            Você ainda não convidou ninguém. Mande seu link para alguém de confiança: quando a pessoa depositar, você recebe{' '}
-            {REFERRAL_PCT}% do depósito no seu saldo real.
+            Você ainda não convidou ninguém. Mande seu link para alguém de confiança: quando a pessoa fizer o primeiro depósito, você recebe{' '}
+            {REWARD} no seu saldo real.
           </p>
         ) : (
           <ul className="divide-y divide-border rounded-card border border-border">
@@ -168,8 +170,8 @@ export function ReferralDialog({ open, onClose }: { open: boolean; onClose(): vo
       </div>
 
       <p className="text-[12px] leading-relaxed text-muted">
-        Seu {REFERRAL_PCT}% cai no saldo real assim que cada depósito do amigo é pago, e vale para todos os depósitos dele. Se um
-        depósito for estornado, o {REFERRAL_PCT}% dele é retirado. Contas criadas da mesma rede de quem convidou não contam como
+        Seus {REWARD} caem no saldo real assim que o primeiro depósito do amigo é pago, uma vez por amigo, e podem ser usados
+        para operar ou sacar. Se esse depósito for estornado, os {REWARD} são retirados. Contas criadas da mesma rede de quem convidou não contam como
         indicação. Bônus do amigo no primeiro depósito: +25% a partir de US$ 100, +50% a partir de US$ 500 e +100% a partir de
         US$ 1.000. O bônus fica na carteira bônus do amigo e passa para a carteira real depois que ele operar {BONUS_ROLLOVER}x o
         valor do bônus na conta real.

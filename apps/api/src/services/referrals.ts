@@ -1,10 +1,11 @@
 import type pg from 'pg';
-import { REFERRAL_PCT, referralRewardCents, type ReferralSummary } from '@traderoom/shared';
+import { REFERRAL_REWARD_CENTS, type ReferralSummary } from '@traderoom/shared';
 
 /**
  * "Indique e ganhe": a friend who signs up through someone's invite link is linked to them, and
- * 1% of each of the friend's paid deposits goes to that person's real balance as soon as the
- * deposit is paid; if that deposit is later reversed, the 1% is taken back.
+ * when the friend's first deposit is paid, a fixed US$ 10 goes to that person's real balance;
+ * if that deposit is later reversed, the US$ 10 is taken back. (Rewards from before this rule
+ * were 1% of every deposit; they stay as they were.)
  */
 
 /** "Ana Lucia Nunes" → "Ana N.": enough for the referrer to recognise a friend, no more. */
@@ -55,20 +56,28 @@ async function payPendingIn(c: pg.PoolClient, referredId: string): Promise<numbe
     await c.query(`update accounts set balance_cents = $2 where user_id = $1 and kind = 'real'`, [r.referrer_id, after]);
     await c.query(
       `insert into ledger (user_id, delta_cents, balance_after, kind, note, account) values ($1, $2, $3, 'referral', $4, 'real')`,
-      [r.referrer_id, amount, after, `Indicação: ${REFERRAL_PCT}% do depósito de ${shortName(r.name)}`],
+      [r.referrer_id, amount, after, `Indicação: primeiro depósito de ${shortName(r.name)}`],
     );
     await c.query(`update referral_rewards set status = 'paid', paid_at = now() where id = $1`, [r.id]);
   }
   return rows.length;
 }
 
-/** Inside the transaction that marks a deposit paid: pays the referrer 1% of it right away. */
+/**
+ * Inside the transaction that marks a deposit paid: if it is the friend's first rewarded deposit,
+ * pays the referrer the fixed reward right away. A friend who already earned their referrer
+ * something (now or under the old 1% rule) earns nothing more; one whose rewarded deposit was
+ * reversed can earn it again with the next one.
+ */
 export async function rewardDeposit(c: pg.PoolClient, deposit: { id: string; userId: string; creditedUsdCents: number }): Promise<void> {
-  const { rows } = await c.query<{ referred_by: string | null }>('select referred_by from users where id = $1', [deposit.userId]);
+  if (deposit.creditedUsdCents <= 0) return;
+  // Locks the friend's row, so two deposits paid at the same time cannot both be the first.
+  const { rows } = await c.query<{ referred_by: string | null }>('select referred_by from users where id = $1 for update', [deposit.userId]);
   const referrer = rows[0]?.referred_by;
   if (!referrer) return;
-  const amount = referralRewardCents(deposit.creditedUsdCents);
-  if (amount <= 0) return;
+  const earned = await c.query(`select 1 from referral_rewards where referred_id = $1 and status in ('pending', 'paid') limit 1`, [deposit.userId]);
+  if (earned.rowCount) return;
+  const amount = REFERRAL_REWARD_CENTS;
   await c.query(
     `insert into referral_rewards (referrer_id, referred_id, deposit_id, amount_cents) values ($1, $2, $3, $4)
      on conflict (deposit_id) do nothing`,
@@ -145,7 +154,7 @@ export function createReferralService(pool: pg.Pool): ReferralService {
       );
       return {
         code,
-        pct: REFERRAL_PCT,
+        rewardCents: REFERRAL_REWARD_CENTS,
         earnedCents: Number(tot.rows[0]?.earned ?? 0),
         pendingCents: Number(tot.rows[0]?.pending ?? 0),
         friends,

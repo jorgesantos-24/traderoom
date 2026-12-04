@@ -41,7 +41,7 @@ function describe(e: AdminActivityView): { tone: 'up' | 'down' | 'brand' | 'warn
     case 'withdrawal_return':
       return { tone: 'muted', icon: '↺', title: 'Saque devolvido' };
     case 'referral':
-      return { tone: 'up', icon: '♥', title: 'Bônus de indicação (1%)' };
+      return { tone: 'up', icon: '♥', title: 'Bônus de indicação' };
     case 'bonus_transfer':
       return { tone: 'up', icon: '🎁', title: 'Bônus transferido para a carteira real' };
     case 'booster':

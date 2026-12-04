@@ -1,10 +1,8 @@
-/** Share of each paid deposit of a referred friend that goes to whoever invited them. */
-export const REFERRAL_PCT = 1;
-
-/** Reward for a deposit, in USD cents (rounded down; nothing below one cent). */
-export function referralRewardCents(depositUsdCents: number): number {
-  return Math.floor((depositUsdCents * REFERRAL_PCT) / 100);
-}
+/**
+ * Fixed reward, in USD cents, that goes to whoever invited a friend, once per friend, when the
+ * friend's first deposit is paid.
+ */
+export const REFERRAL_REWARD_CENTS = 1_000;
 
 /** Path of the invite link; the web app keeps the code and sends it on signup. */
 export const referralPath = (code: string): string => `/convite/${code}`;
@@ -17,13 +15,14 @@ export interface ReferredFriendView {
   deposited: boolean;
   /** Already credited to the referrer from this friend (USD cents). */
   earnedCents: number;
-  /** Waiting for the friend's first real-account trade (USD cents). */
+  /** Not credited yet (USD cents). */
   pendingCents: number;
 }
 
 export interface ReferralSummary {
   code: string;
-  pct: number;
+  /** What each friend's first deposit earns (USD cents). */
+  rewardCents: number;
   earnedCents: number;
   pendingCents: number;
   friends: ReferredFriendView[];

@@ -415,7 +415,7 @@ function MobileMoreMenu({
             <NavIcon name="invite" className="size-5" />
           </span>
           <span className="text-[14px] font-bold">Indique e ganhe</span>
-          <span className="text-[11.5px] leading-snug text-muted">1% de cada depósito dos seus amigos</span>
+          <span className="text-[11.5px] leading-snug text-muted">US$ 10 por amigo que depositar</span>
         </button>
         <button
           type="button"

@@ -81,33 +81,32 @@ describe('invite links', () => {
   });
 });
 
-describe('1% of the friend’s deposits', () => {
-  it('pays the referrer as soon as each deposit is paid', async () => {
+describe('US$ 10 on the friend’s first deposit', () => {
+  it('pays the referrer once, when the first deposit is paid', async () => {
     const ana = await register('Ana Lucia Nunes', { ip: '10.0.1.1' });
     const bia = await register('Bia Souza', { code: await codeOf(ana.id), ip: '10.0.1.2' });
-    await paidDeposit(bia.id, 10_000); // US$ 100 → US$ 1, no trade needed
-    expect(await realBalance(ana.id)).toBe(100);
-    await paidDeposit(bia.id, 54_321); // 1% = 543.21 → 543 cents
-    expect(await realBalance(ana.id)).toBe(643);
+    await paidDeposit(bia.id, 2_000);
+    expect(await realBalance(ana.id)).toBe(1_000);
+    await paidDeposit(bia.id, 54_321); // later deposits earn nothing more
+    expect(await realBalance(ana.id)).toBe(1_000);
 
     const s = await referrals.summary(ana.id);
-    expect(s).toMatchObject({ earnedCents: 643, pendingCents: 0, pct: 1 });
-    expect(s.friends).toEqual([expect.objectContaining({ name: 'Bia S.', deposited: true, earnedCents: 643, pendingCents: 0 })]);
+    expect(s).toMatchObject({ earnedCents: 1_000, pendingCents: 0, rewardCents: 1_000 });
+    expect(s.friends).toEqual([expect.objectContaining({ name: 'Bia S.', deposited: true, earnedCents: 1_000, pendingCents: 0 })]);
     const { rows } = await pool.query<{ kind: string; note: string }>(`select kind, note from ledger where user_id = $1 order by created_at`, [ana.id]);
-    expect(rows).toEqual([
-      { kind: 'referral', note: 'Indicação: 1% do depósito de Bia S.' },
-      { kind: 'referral', note: 'Indicação: 1% do depósito de Bia S.' },
-    ]);
+    expect(rows).toEqual([{ kind: 'referral', note: 'Indicação: primeiro depósito de Bia S.' }]);
   });
 
-  it('a reversed deposit takes its 1% back; users without a referrer owe nothing', async () => {
+  it('a reversed first deposit takes the US$ 10 back, and the next deposit earns it again; users without a referrer owe nothing', async () => {
     const ana = await register('Ana', { ip: '10.0.3.1' });
     const bia = await register('Bia', { code: await codeOf(ana.id), ip: '10.0.3.2' });
     const dep = await paidDeposit(bia.id, 20_000);
-    expect(await realBalance(ana.id)).toBe(200);
+    expect(await realBalance(ana.id)).toBe(1_000);
     await inTransaction(pool, (c) => voidDepositReward(c, dep));
     expect(await realBalance(ana.id)).toBe(0);
     expect((await referrals.summary(ana.id)).earnedCents).toBe(0);
+    await paidDeposit(bia.id, 5_000);
+    expect(await realBalance(ana.id)).toBe(1_000);
 
     const solo = await register('Solo', { ip: '10.0.3.3' });
     await paidDeposit(solo.id, 20_000);
