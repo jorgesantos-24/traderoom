@@ -8,8 +8,9 @@ import { useTheme } from '../lib/theme';
 import { HistoryDrawer } from './HistoryDrawer';
 import { AccountSwitcher, DepositButton, ProfileMenu } from './AccountMenu';
 import { cx, SwitchPill } from './ui';
-import { VipDialog } from './VipLevels';
-import { ReferralDialog } from './ReferralDialog';
+import { VIP_IMAGES, VipDialog } from './VipLevels';
+import { REFERRAL_IMAGES, ReferralDialog } from './ReferralDialog';
+import { preloadImages } from '../lib/preload-images';
 import { PromoBonusPopup } from './Coupons';
 import { BoosterPanel } from './Boosters';
 import { clearBoosters, reloadBoosters, useBoosters, useTicking } from '../lib/boosters';
@@ -129,6 +130,8 @@ export function AppShell({
     setPanel(null);
     setHistoryOpen(true);
   }, []);
+  // The VIP and "Indique e Ganhe" dialogs open with their art already drawn (fetched while the page is idle).
+  useEffect(() => preloadImages([...VIP_IMAGES, ...REFERRAL_IMAGES]), []);
   // Boosters belong to the signed-in client: start over when the user changes.
   useEffect(() => {
     clearBoosters();

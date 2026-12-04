@@ -30,6 +30,11 @@ function CopyIcon() {
 }
 
 /** "Indique e ganhe": invite link, how it works, and the friends who signed up with it. */
+const REFERRAL_BANNER = '/indique/indique.webp';
+
+/** Every image of the dialog, preloaded by AppShell so it opens with them drawn. */
+export const REFERRAL_IMAGES: readonly string[] = [REFERRAL_BANNER];
+
 export function ReferralDialog({ open, onClose }: { open: boolean; onClose(): void }) {
   const [data, setData] = useState<ReferralSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +69,7 @@ export function ReferralDialog({ open, onClose }: { open: boolean; onClose(): vo
     <Dialog open={open} title="Indique e Ganhe" onClose={onClose} wide closeButton>
       {/* The banner carries its own headline; the text below is for screen readers. */}
       <figure className="overflow-hidden rounded-[16px]">
-        <img src="/indique/indique.webp" alt="" width={1465} height={714} className="block h-auto w-full" />
+        <img src={REFERRAL_BANNER} alt="" width={1465} height={714} className="block h-auto w-full" />
         <figcaption className="sr-only">
           Indique um amigo e ganhe {REFERRAL_PCT}% do depósito. Seu amigo ganha até 100% de bônus no primeiro depósito.
           Compartilhe a KydenInvest com quem você confia.

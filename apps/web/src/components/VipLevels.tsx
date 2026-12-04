@@ -14,6 +14,8 @@ const TIER_COLORS: Record<VipTierId, { edge: string; text: string }> = {
   ultra: { edge: '#ffd84a', text: 'text-[#f3e3a0]' },
 };
 
+const VIP_BANNER = '/vip/operacao-vip.webp';
+
 /** Badge artwork per level, in public/vip/badges. */
 const BADGE_ART: Record<VipTierId, string> = {
   regular: '/vip/badges/regular.webp',
@@ -22,6 +24,9 @@ const BADGE_ART: Record<VipTierId, string> = {
   pro: '/vip/badges/pro.webp',
   ultra: '/vip/badges/ultra.webp',
 };
+
+/** Every image of the VIP dialog, preloaded by AppShell so it opens with them drawn. */
+export const VIP_IMAGES: readonly string[] = [VIP_BANNER, ...Object.values(BADGE_ART)];
 
 /** The level's colour, for rings and highlights around the client's avatar. */
 export function vipColor(tier: VipTier): string {
@@ -70,7 +75,7 @@ export function VipDialog({ open, onClose }: { open: boolean; onClose(): void })
     <Dialog open={open} title="Nível VIP" onClose={onClose} wide closeButton>
       {/* The banner carries its own headline; the text below is for screen readers. */}
       <figure className="overflow-hidden rounded-[16px]">
-        <img src="/vip/operacao-vip.webp" alt="" width={1672} height={616} className="block h-auto w-full" />
+        <img src={VIP_BANNER} alt="" width={1672} height={616} className="block h-auto w-full" />
         <figcaption className="sr-only">
           Investidor VIP: quanto maior o seu saldo, mais você ganha em cada operação. Suba de nível e receba até +{top.bonusPct}% de
           retorno extra em todas as operações da conta real.
