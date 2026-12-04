@@ -10,6 +10,8 @@ export function Dialog({
   onClose,
   children,
   wide = false,
+  xl = false,
+  flush = false,
   closeButton = false,
 }: {
   open: boolean;
@@ -17,6 +19,10 @@ export function Dialog({
   onClose(): void;
   children: ReactNode;
   wide?: boolean;
+  /** Widest modal (two-column layouts such as the deposit). */
+  xl?: boolean;
+  /** No padding or gap in the body: the content lays itself out edge to edge. */
+  flush?: boolean;
   /** An X next to the title that closes the modal. */
   closeButton?: boolean;
 }) {
@@ -44,7 +50,7 @@ export function Dialog({
         e.preventDefault();
         onClose();
       }}
-      className={`modal-surface m-auto ${wide ? 'w-[min(760px,calc(100vw-2rem))]' : 'w-[min(440px,calc(100vw-2rem))]'} max-h-[calc(100dvh-88px)] overflow-hidden rounded-[16px] border border-white/8 bg-[#15121f] p-0 text-text shadow-[0_24px_60px_rgb(0_0_0/0.5)] backdrop:bg-black/60`}
+      className={`modal-surface m-auto ${xl ? 'w-[min(900px,calc(100vw-2rem))]' : wide ? 'w-[min(760px,calc(100vw-2rem))]' : 'w-[min(440px,calc(100vw-2rem))]'} max-h-[calc(100dvh-88px)] overflow-hidden rounded-[16px] border border-white/8 bg-[#15121f] p-0 text-text shadow-[0_24px_60px_rgb(0_0_0/0.5)] backdrop:bg-black/60`}
     >
       {open && (
         <div className="flex max-h-[inherit] flex-col">
@@ -65,7 +71,11 @@ export function Dialog({
               </button>
             )}
           </div>
-          <div className="scrollbar-slim flex min-h-0 flex-col gap-4 overflow-y-auto px-[18px] pt-4 pb-5 *:shrink-0">{children}</div>
+          {flush ? (
+            <div className="flex min-h-0 flex-col overflow-y-auto">{children}</div>
+          ) : (
+            <div className="scrollbar-slim flex min-h-0 flex-col gap-4 overflow-y-auto px-[18px] pt-4 pb-5 *:shrink-0">{children}</div>
+          )}
         </div>
       )}
     </dialog>

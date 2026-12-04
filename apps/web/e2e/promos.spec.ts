@@ -61,7 +61,7 @@ test('bonus popup → coupon deposit, booster → boosted payout, wallet page', 
 
   // Picking one opens the Pix deposit (off in development: it says so).
   await popup.getByRole('button', { name: 'Quero esse' }).first().click();
-  const deposit = page.getByRole('dialog', { name: 'Depositar via Pix' });
+  const deposit = page.getByRole('dialog', { name: 'Depósito' });
   await expect(deposit).toBeVisible();
   await deposit.getByRole('button', { name: /Fechar|Cancelar/ }).first().click();
   await expect(deposit).toBeHidden();

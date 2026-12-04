@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
 import {
+  couponBonusCents,
   PIX_KEY_TYPES,
   withdrawalFeeCents,
   type DepositView,
@@ -30,6 +31,7 @@ import { useSessionData } from '../lib/session-data';
 import { Dialog } from './Dialog';
 import { BonusWithdrawNotice, useBonusState, WelcomeBonusOffer } from './BonusCard';
 import { CouponBox, useCoupons } from './Coupons';
+import { useRealBalance } from './VipLevels';
 import { Button, cx, Field, FormMessage, LoadingState } from './ui';
 
 const errMsg = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
@@ -65,7 +67,7 @@ function KycGate({ info, onClose }: { info: PaymentsInfo; onClose(): void }) {
   );
 }
 /** Quick amounts, in dollars (USD cents): the client types what reaches the balance. */
-const DEPOSIT_PRESETS = [2_000, 5_000, 10_000, 20_000, 50_000];
+const DEPOSIT_PRESETS = [2_000, 5_000, 10_000, 20_000, 50_000, 100_000];
 const POLL_MS = 4000;
 
 /** Loads limits and the CPF on file each time a dialog opens. */
@@ -194,138 +196,248 @@ export function DepositDialog({ open, onClose, coupon = null }: { open: boolean;
     });
   };
 
+  const balance = useRealBalance();
+  const couponBonus =
+    couponCode && cents !== null ? (() => {
+      const c = coupons?.coupons.find((x) => x.code === couponCode);
+      return c && cents >= c.minDepositCents ? couponBonusCents(c, cents) : 0;
+    })() : 0;
+  const step = deposit ? 2 : 1;
+
   return (
-    <Dialog open={open} title="Depositar via Pix" onClose={onClose}>
-      {infoError && <FormMessage tone="error">{infoError}</FormMessage>}
-      {!info && !infoError && <LoadingState label="Carregando…" />}
-      {info && !info.enabled && (
-        <>
-          <FormMessage tone="info">Depósitos ainda não estão disponíveis. Tente novamente mais tarde.</FormMessage>
-          <div className="flex justify-end">
-            <Button variant="ghost" onClick={onClose}>
-              Fechar
-            </Button>
-          </div>
-        </>
-      )}
-
-      {info?.enabled && !deposit && (
-        <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
-          <WelcomeBonusOffer state={bonus} />
-          <div className="flex flex-wrap gap-2">
-            {DEPOSIT_PRESETS.map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setAmount(centsToText(p))}
-                className={cx(
-                  'rounded-control border px-3 py-1.5 text-sm font-medium',
-                  cents === p ? 'border-up bg-up/10 text-up' : 'border-border text-muted hover:text-text',
-                )}
-              >
-                {formatMoney(p)}
-              </button>
-            ))}
-          </div>
-          <Field
-            label="Valor (US$)"
-            inputMode="decimal"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            hint={`Mínimo ${formatMoney(info.depositMinUsdCents)}. Digite em dólares: o Pix é gerado em reais pela cotação de agora.`}
-          />
-          <ConversionBox
-            rate={info.depositRate}
-            label="Você paga via Pix"
-            value={brl !== null ? formatBrl(brl) : '—'}
-          />
-          <CouponBox
-            data={coupons}
-            code={couponCode}
-            onChange={setCouponCode}
-            depositUsdCents={cents}
-          />
-          {info.cpf ? (
-            <p className="text-xs text-muted">CPF do pagador: {info.cpf}</p>
-          ) : (
-            <Field
-              label="CPF do titular"
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder="000.000.000-00"
-              value={cpf}
-              onChange={(e) => setCpf(e.target.value)}
-              hint="Pedido só no primeiro depósito. O Pix deve sair de uma conta em seu nome."
-            />
-          )}
-          {error && <FormMessage tone="error">{error}</FormMessage>}
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button type="submit" variant="up" busy={busy} disabled={cents === null || !info.depositRate}>
-              Gerar Pix
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {deposit && deposit.status === 'pending' && (
-        <div className="flex flex-col items-center gap-3 text-center" data-testid="deposit-pix">
-          <p className="text-sm">
-            Pague <strong className="tabular">{formatBrl(deposit.amountCents)}</strong> pelo app do seu banco:
-          </p>
-          <p className="-mt-2 text-xs text-muted" data-testid="deposit-usd">
-            Você recebe <strong className="tabular text-up">{formatMoney(deposit.usdCents)}</strong> ({formatFxRate(deposit.fxRate)})
-          </p>
-          {qr ? (
-            <img src={qr} alt="QR Code do Pix" className="size-56 rounded-control bg-white p-2" />
-          ) : (
-            <div className="size-56 animate-pulse rounded-control bg-field" />
-          )}
-          <div className="w-full">
-            <div className="mb-1 text-left text-xs text-muted">Pix copia e cola</div>
-            <div className="flex gap-2">
-              <input
-                readOnly
-                value={deposit.pixCode ?? ''}
-                onFocus={(e) => e.target.select()}
-                className="min-w-0 flex-1 truncate rounded-control border border-border bg-field px-3 py-2 text-xs"
-                aria-label="Código Pix copia e cola"
-              />
-              <Button variant="secondary" onClick={copy}>
-                {copied ? 'Copiado!' : 'Copiar'}
-              </Button>
+    <Dialog open={open} title="Depósito" onClose={onClose} xl flush closeButton>
+      <div className="grid min-h-0 md:grid-cols-[232px_minmax(0,1fr)]">
+        {/* Left: balance and payment methods (only Pix for now). */}
+        <aside className="grid grid-cols-2 gap-3 border-b border-white/8 bg-black/25 p-3 md:flex md:flex-col md:gap-4 md:border-r md:border-b-0 md:p-4">
+          <div className="flex items-center gap-3 rounded-card border border-white/6 bg-white/[0.03] p-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-up/15 text-[11px] font-black text-up">US$</span>
+            <div className="min-w-0">
+              <div className="text-[11px] text-muted">Saldo atual</div>
+              <div className="tabular truncate text-[15px] font-bold" data-testid="deposit-balance">
+                {balance === null ? '—' : formatMoney(balance)}
+              </div>
             </div>
           </div>
-          <p className="flex items-center gap-2 text-xs text-muted" role="status">
-            <span className="size-2 animate-pulse rounded-full bg-warn" /> Aguardando o pagamento… esta janela atualiza sozinha.
-          </p>
-        </div>
-      )}
-
-      {deposit && deposit.status === 'paid' && (
-        <>
-          <FormMessage tone="success">
-            Depósito de {formatBrl(deposit.amountCents)} confirmado! {formatMoney(deposit.usdCents)} já estão na sua conta real.
-          </FormMessage>
-          <div className="flex justify-end">
-            <Button onClick={onClose}>Começar a negociar</Button>
+          <div>
+            <div className="mb-2 hidden text-[11px] font-semibold tracking-wide text-muted uppercase md:block">Pagamento local</div>
+            <button
+              type="button"
+              aria-pressed="true"
+              className="flex w-full items-center gap-3 rounded-card border border-up/60 bg-up/10 p-3 text-left shadow-[0_0_22px_-10px_var(--color-up)]"
+            >
+              <PixMark />
+              <span className="min-w-0">
+                <b className="block text-[14px]">Pix</b>
+                <span className="text-[11px] text-muted">Instantâneo<span className="hidden md:inline"> · 24h por dia</span></span>
+              </span>
+            </button>
           </div>
-        </>
-      )}
+          <ul className="mt-auto hidden flex-col gap-2 text-[12px] text-muted md:flex">
+            <li className="flex gap-2">
+              <Check /> Crédito em dólares na conta real
+            </li>
+            <li className="flex gap-2">
+              <Check /> Cotação travada ao gerar o Pix
+            </li>
+            <li className="flex gap-2">
+              <Check /> Pague de uma conta no seu CPF
+            </li>
+          </ul>
+        </aside>
 
-      {deposit && (deposit.status === 'expired' || deposit.status === 'failed') && (
-        <>
-          <FormMessage tone="error">
-            Este Pix {deposit.status === 'expired' ? 'expirou' : 'não foi concluído'}. Gere um novo para depositar.
-          </FormMessage>
-          <div className="flex justify-end">
-            <Button onClick={() => setDeposit(null)}>Gerar outro</Button>
-          </div>
-        </>
-      )}
+        {/* Right: the step in progress. */}
+        <section className="flex min-w-0 flex-col gap-4 p-4 md:p-5">
+          {infoError && <FormMessage tone="error">{infoError}</FormMessage>}
+          {!info && !infoError && <LoadingState label="Carregando…" />}
+          {info && !info.enabled && (
+            <>
+              <FormMessage tone="info">Depósitos ainda não estão disponíveis. Tente novamente mais tarde.</FormMessage>
+              <div className="flex justify-end">
+                <Button variant="ghost" onClick={onClose}>
+                  Fechar
+                </Button>
+              </div>
+            </>
+          )}
+
+          {info?.enabled && (
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-6 place-items-center rounded-full bg-up text-[12px] font-bold text-white">{step}</span>
+              <div className="leading-tight">
+                <div className="text-[11px] text-muted">Passo {step} de 2</div>
+                <div className="text-[14px] font-semibold">{step === 1 ? 'Pix · Brasil' : 'Pague o Pix'}</div>
+              </div>
+            </div>
+          )}
+
+          {info?.enabled && !deposit && (
+            <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
+              <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+                <Field
+                  label="Valor (US$)"
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  trailing={<span className="pr-2.5 text-[11px] font-semibold text-muted">USD</span>}
+                />
+                <span aria-hidden="true" className="mx-auto mb-2 hidden size-8 place-items-center rounded-full bg-up/15 text-up sm:grid">
+                  <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M7 7h11l-3-3M17 17H6l3 3" />
+                  </svg>
+                </span>
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-sm font-medium text-text">Você paga (R$)</span>
+                  <div
+                    className="flex items-center justify-between rounded-control border border-border bg-field/60 px-3 py-2.5 text-base sm:text-sm"
+                    data-testid="fx-preview"
+                  >
+                    <span className="tabular font-semibold">{brl !== null ? formatBrl(brl) : '—'}</span>
+                    <span className="text-[11px] font-semibold text-muted">BRL</span>
+                  </div>
+                </div>
+              </div>
+              {info.depositRate ? (
+                <p className="-mt-2 text-xs text-muted">
+                  Mínimo {formatMoney(info.depositMinUsdCents)} · Cotação: {formatFxRate(info.depositRate)}
+                </p>
+              ) : (
+                <FormMessage tone="error">Cotação do dólar indisponível no momento. Tente novamente em instantes.</FormMessage>
+              )}
+
+              <div>
+                <div className="mb-2 text-sm font-medium">Sugestões</div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {DEPOSIT_PRESETS.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setAmount(centsToText(p))}
+                      className={cx(
+                        'flex items-baseline gap-1.5 rounded-control border px-3 py-2.5 text-left transition-colors',
+                        cents === p ? 'border-up bg-up/10' : 'border-border bg-field/60 hover:border-muted/60',
+                      )}
+                    >
+                      <span className="text-[11px] text-muted">US$</span>
+                      <span className="tabular text-[15px] font-bold">{(p / 100).toLocaleString('pt-BR')}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <WelcomeBonusOffer state={bonus} />
+              <CouponBox data={coupons} code={couponCode} onChange={setCouponCode} depositUsdCents={cents} />
+              {info.cpf ? (
+                <p className="text-xs text-muted">CPF do pagador: {info.cpf}</p>
+              ) : (
+                <Field
+                  label="CPF do titular"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="000.000.000-00"
+                  value={cpf}
+                  onChange={(e) => setCpf(e.target.value)}
+                  hint="Pedido só no primeiro depósito. O Pix deve sair de uma conta em seu nome."
+                />
+              )}
+
+              <div className="rounded-card border border-white/8 bg-black/20 p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm text-muted">Total na conta real</span>
+                  <span className="tabular text-lg font-bold text-up">{cents !== null ? formatMoney(cents) : '—'}</span>
+                </div>
+                {couponBonus > 0 && (
+                  <div className="mt-1 flex items-center justify-between gap-3 text-[13px]">
+                    <span className="text-muted">Bônus do cupom</span>
+                    <span className="tabular font-semibold text-warn">+ {formatMoney(couponBonus)}</span>
+                  </div>
+                )}
+              </div>
+
+              {error && <FormMessage tone="error">{error}</FormMessage>}
+              <Button type="submit" variant="up" busy={busy} disabled={cents === null || !info.depositRate} className="w-full py-3 text-[15px]">
+                Gerar Pix
+              </Button>
+            </form>
+          )}
+
+          {deposit && deposit.status === 'pending' && (
+            <div className="flex flex-col items-center gap-3 text-center" data-testid="deposit-pix">
+              <p className="text-sm">
+                Pague <strong className="tabular">{formatBrl(deposit.amountCents)}</strong> pelo app do seu banco:
+              </p>
+              <p className="-mt-2 text-xs text-muted" data-testid="deposit-usd">
+                Você recebe <strong className="tabular text-up">{formatMoney(deposit.usdCents)}</strong> ({formatFxRate(deposit.fxRate)})
+              </p>
+              {qr ? (
+                <img src={qr} alt="QR Code do Pix" className="size-56 rounded-control bg-white p-2" />
+              ) : (
+                <div className="size-56 animate-pulse rounded-control bg-field" />
+              )}
+              <div className="w-full max-w-md">
+                <div className="mb-1 text-left text-xs text-muted">Pix copia e cola</div>
+                <div className="flex gap-2">
+                  <input
+                    readOnly
+                    value={deposit.pixCode ?? ''}
+                    onFocus={(e) => e.target.select()}
+                    className="min-w-0 flex-1 truncate rounded-control border border-border bg-field px-3 py-2 text-xs"
+                    aria-label="Código Pix copia e cola"
+                  />
+                  <Button variant="secondary" onClick={copy}>
+                    {copied ? 'Copiado!' : 'Copiar'}
+                  </Button>
+                </div>
+              </div>
+              <p className="flex items-center gap-2 text-xs text-muted" role="status">
+                <span className="size-2 animate-pulse rounded-full bg-warn" /> Aguardando o pagamento… esta janela atualiza sozinha.
+              </p>
+            </div>
+          )}
+
+          {deposit && deposit.status === 'paid' && (
+            <>
+              <FormMessage tone="success">
+                Depósito de {formatBrl(deposit.amountCents)} confirmado! {formatMoney(deposit.usdCents)} já estão na sua conta real.
+              </FormMessage>
+              <div className="flex justify-end">
+                <Button onClick={onClose}>Começar a negociar</Button>
+              </div>
+            </>
+          )}
+
+          {deposit && (deposit.status === 'expired' || deposit.status === 'failed') && (
+            <>
+              <FormMessage tone="error">
+                Este Pix {deposit.status === 'expired' ? 'expirou' : 'não foi concluído'}. Gere um novo para depositar.
+              </FormMessage>
+              <div className="flex justify-end">
+                <Button onClick={() => setDeposit(null)}>Gerar outro</Button>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
     </Dialog>
+  );
+}
+
+/** A plain diamond for the Pix method (not the official logo). */
+function PixMark() {
+  return (
+    <span className="grid size-9 shrink-0 place-items-center rounded-control bg-[#32bcad]/15">
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 text-[#32bcad]" fill="currentColor">
+        <path d="M12 2.5 21.5 12 12 21.5 2.5 12z" opacity=".35" />
+        <path d="M12 7.2 16.8 12 12 16.8 7.2 12z" />
+      </svg>
+    </span>
+  );
+}
+
+function Check() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="mt-0.5 size-3.5 shrink-0 text-up" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
   );
 }
 
