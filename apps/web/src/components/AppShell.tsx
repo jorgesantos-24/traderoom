@@ -12,7 +12,8 @@ import { VipDialog } from './VipLevels';
 import { ReferralDialog } from './ReferralDialog';
 import { PromoBonusPopup } from './Coupons';
 import { BoosterPanel } from './Boosters';
-import { clearBoosters, reloadBoosters } from '../lib/boosters';
+import { clearBoosters, reloadBoosters, useBoosters, useTicking } from '../lib/boosters';
+import { MobileSheet } from './MobileSheet';
 
 export const SUPPORT_EMAIL = 'support@kydeninvest.com';
 
@@ -39,6 +40,8 @@ const ICONS: Record<string, ReactNode> = {
     </>
   ),
   admin: <path d="M12 2l8 3.5v6c0 5-3.4 9-8 10.5C7.4 20.5 4 16.5 4 11.5v-6L12 2z" />,
+  verified: <path d="M12 2l8 3.5v6c0 5-3.4 9-8 10.5C7.4 20.5 4 16.5 4 11.5v-6L12 2zm-1.2 13.2 5.6-5.6-1.4-1.4-4.2 4.2-2-2-1.4 1.4 3.4 3.4z" />,
+  settings: <path d="M10.3 2h3.4l.5 2.6 1.7.7 2.2-1.5 2.4 2.4-1.5 2.2.7 1.7 2.6.5v3.4l-2.6.5-.7 1.7 1.5 2.2-2.4 2.4-2.2-1.5-1.7.7-.5 2.6h-3.4l-.5-2.6-1.7-.7-2.2 1.5-2.4-2.4 1.5-2.2-.7-1.7L2 13.7v-3.4l2.6-.5.7-1.7-1.5-2.2 2.4-2.4 2.2 1.5 1.7-.7.5-2.6zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z" />,
   invite: <path d="M9 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm-7 15c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5V20H2v-1zm17-11h2v3h3v2h-3v3h-2v-3h-3v-2h3V8z" />,
   vip: <path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 11H5L3 7zm2.3 12.5h13.4V21H5.3v-1.5z" />,
   // Phone bottom bar keeps outline icons.
@@ -119,6 +122,8 @@ export function AppShell({
   const [panel, setPanel] = useState<Panel | null>(null);
   const [vipOpen, setVipOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  // Phones: the bottom bar's drawers (the sidebar and its panels are desktop only).
+  const [sheet, setSheet] = useState<'booster' | 'more' | null>(null);
   const closeHistory = useCallback(() => setHistoryOpen(false), []);
   const openHistory = useCallback(() => {
     setPanel(null);
@@ -153,7 +158,7 @@ export function AppShell({
       >
         Pular para o conteúdo
       </a>
-      <header className="neon-edge sticky top-0 z-30 border-b border-border bg-linear-to-r from-bg via-surface to-[#3a1452]">
+      <header className="neon-edge sticky top-0 z-[35] border-b border-border bg-linear-to-r from-bg via-surface to-[#3a1452]">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2 py-1.5 sm:gap-x-3 sm:px-3 md:h-[73px] md:flex-nowrap md:py-0 md:pr-[10px] md:pl-0">
           <Link href="/traderoom" className="flex shrink-0 items-center md:w-[160px] md:pl-[18px]" aria-label="Kyden — início">
             <img src="/brand/kyden-mark.png" alt="" className="size-8 md:size-9" />
@@ -290,7 +295,7 @@ export function AppShell({
           href="/traderoom"
           aria-current={pathname === '/traderoom' ? 'page' : undefined}
           onClick={closeHistory}
-          className={tabItemCls(pathname === '/traderoom' && !historyOpen)}
+          className={tabItemCls(pathname === '/traderoom' && !historyOpen && sheet === null)}
         >
           <NavIcon name="/traderoom" className="size-5" />
           Negociar
@@ -299,20 +304,18 @@ export function AppShell({
           href="/wallet"
           aria-current={pathname === '/wallet' ? 'page' : undefined}
           onClick={closeHistory}
-          className={tabItemCls(pathname === '/wallet' && !historyOpen)}
+          className={tabItemCls(pathname === '/wallet' && !historyOpen && sheet === null)}
         >
           <NavIcon name="/wallet" className="size-5" />
           Carteira
         </Link>
-        <Link
-          href="/analises"
-          aria-current={pathname === '/analises' ? 'page' : undefined}
-          onClick={closeHistory}
-          className={tabItemCls(pathname === '/analises' && !historyOpen)}
-        >
-          <NavIcon name="performance" className="size-5" />
-          Desempenho
-        </Link>
+        <MobileBoosterTab
+          open={sheet === 'booster'}
+          onClick={() => {
+            closeHistory();
+            setSheet('booster');
+          }}
+        />
         <button
           type="button"
           aria-expanded={historyOpen}
@@ -323,19 +326,145 @@ export function AppShell({
           <NavIcon name="history" className="size-5" />
           Histórico
         </button>
-        {user.role === 'admin' && (
-          <Link
-            href="/admin"
-            aria-current={isAdmin ? 'page' : undefined}
-            onClick={closeHistory}
-            className={tabItemCls(isAdmin && !historyOpen)}
-          >
-            <NavIcon name="admin" className="size-5" />
-            Admin
-          </Link>
-        )}
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={sheet === 'more'}
+          onClick={() => {
+            closeHistory();
+            setSheet('more');
+          }}
+          className={tabItemCls(sheet === 'more' || ['/analises', '/verification', '/admin'].includes(pathname))}
+        >
+          <NavIcon name="more" className="size-5" />
+          Mais
+        </button>
       </nav>
+      <MobileSheet open={sheet === 'booster'} title="Booster" onClose={() => setSheet(null)}>
+        <BoosterPanel />
+      </MobileSheet>
+      <MobileSheet open={sheet === 'more'} title="Mais" onClose={() => setSheet(null)}>
+        <MobileMoreMenu
+          isAdmin={user.role === 'admin'}
+          onClose={() => setSheet(null)}
+          onInvite={() => {
+            setSheet(null);
+            setInviteOpen(true);
+          }}
+          onVip={() => {
+            setSheet(null);
+            setVipOpen(true);
+          }}
+        />
+      </MobileSheet>
     </div>
+  );
+}
+
+/** "Booster" in the phone bar: the bolt glows and a dot shows while one is running. */
+function MobileBoosterTab({ open, onClick }: { open: boolean; onClick(): void }) {
+  const data = useBoosters();
+  const now = useTicking(data?.active != null);
+  const running = data?.active != null && Date.parse(data.active.endsAt) > now;
+  return (
+    <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={onClick} className={tabItemCls(open)}>
+      <span className="relative">
+        <NavIcon name="booster" className={cx('size-5', running && 'text-warn drop-shadow-[0_0_6px_rgb(255_196_0/0.7)]')} />
+        {running ? (
+          <span aria-hidden="true" className="absolute -top-0.5 -right-1 size-2 rounded-full bg-up ring-2 ring-bg" />
+        ) : (
+          <span aria-hidden="true" className="absolute -top-1.5 left-3.5 rounded-full bg-up px-1 text-[7px] leading-[11px] font-bold text-white">
+            NEW
+          </span>
+        )}
+      </span>
+      {running ? <span className="text-warn">Ativo</span> : 'Booster'}
+    </button>
+  );
+}
+
+/** The phone "Mais" drawer: everything the desktop sidebar has besides the bottom bar's tabs. */
+function MobileMoreMenu({
+  isAdmin,
+  onClose,
+  onInvite,
+  onVip,
+}: {
+  isAdmin: boolean;
+  onClose(): void;
+  onInvite(): void;
+  onVip(): void;
+}) {
+  const go = (href: string) => {
+    onClose();
+    navigate(href);
+  };
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={onInvite}
+          className="relative flex flex-col items-start gap-2 overflow-hidden rounded-[14px] border border-up/30 bg-gradient-to-br from-up/20 to-up/5 p-3.5 text-left active:scale-[0.98]"
+        >
+          <NewTag />
+          <span className="grid size-9 place-items-center rounded-full bg-up/20 text-up">
+            <NavIcon name="invite" className="size-5" />
+          </span>
+          <span className="text-[14px] font-bold">Indique e ganhe</span>
+          <span className="text-[11.5px] leading-snug text-muted">1% de cada depósito dos seus amigos</span>
+        </button>
+        <button
+          type="button"
+          onClick={onVip}
+          className="relative flex flex-col items-start gap-2 overflow-hidden rounded-[14px] border border-warn/30 bg-gradient-to-br from-warn/20 to-warn/5 p-3.5 text-left active:scale-[0.98]"
+        >
+          <NewTag />
+          <span className="grid size-9 place-items-center rounded-full bg-warn/20 text-warn">
+            <NavIcon name="vip" className="size-5" />
+          </span>
+          <span className="text-[14px] font-bold">Nível VIP</span>
+          <span className="text-[11.5px] leading-snug text-muted">Payout maior a cada nível</span>
+        </button>
+      </div>
+      <div className="flex flex-col overflow-hidden rounded-[14px] border border-white/8 bg-white/[0.03]">
+        <MoreRow icon="performance" label="Meu desempenho" hint="Resultados e estatísticas" onClick={() => go('/analises')} />
+        <MoreRow icon="verified" label="Verificação de conta" hint="Envie seus documentos para sacar" onClick={() => go('/verification')} />
+        <MoreRow icon="chat" label="Suporte" hint={SUPPORT_EMAIL} href={`mailto:${SUPPORT_EMAIL}`} />
+        {isAdmin && <MoreRow icon="settings" label="Admin" hint="Painel da corretora" onClick={() => go('/admin')} />}
+      </div>
+    </div>
+  );
+}
+
+function NewTag() {
+  return <span className="absolute top-2.5 right-2.5 rounded-full bg-up px-1.5 text-[9px] leading-[15px] font-bold text-white">NEW</span>;
+}
+
+function MoreRow({ icon, label, hint, onClick, href }: { icon: string; label: string; hint: string; onClick?(): void; href?: string }) {
+  const body = (
+    <>
+      <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-white/6 text-soft">
+        <NavIcon name={icon} className="size-[18px]" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px] font-semibold">{label}</span>
+        <span className="block truncate text-[12px] text-muted">{hint}</span>
+      </span>
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4 shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+    </>
+  );
+  const cls = 'flex min-h-[60px] items-center gap-3 border-b border-white/6 px-3.5 py-2.5 text-left last:border-b-0 active:bg-white/6';
+  return href ? (
+    <a href={href} className={cls}>
+      {body}
+    </a>
+  ) : (
+    <button type="button" onClick={onClick} className={cls}>
+      {body}
+    </button>
   );
 }
 

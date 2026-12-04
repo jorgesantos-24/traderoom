@@ -618,3 +618,18 @@ input[type='number']::-webkit-outer-spin-button {
     background: color-mix(in oklab, var(--color-up) 10%, transparent);
   }
 }
+
+/* Phone drawers rise from the bottom edge. */
+.mobile-sheet[open] {
+  animation: sheet-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-sheet[open] {
+    animation: none;
+  }
+}

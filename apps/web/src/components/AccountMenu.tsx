@@ -112,6 +112,7 @@ export function AccountSwitcher() {
   const list = accounts.status === 'ready' ? accounts.data : [];
   const demo = list.find((a) => a.account === 'demo');
   const canRefill = demo !== undefined && demo.balanceCents < DEMO_START_CENTS;
+  const narrow = open && window.matchMedia('(max-width: 639.98px)').matches;
 
   return (
     <div ref={ref} className="relative flex items-center">
@@ -152,7 +153,9 @@ export function AccountSwitcher() {
         <div
           role="menu"
           aria-label="Contas"
-          className="absolute right-0 top-full z-50 mt-2 w-[min(18rem,calc(100vw-1rem))] overflow-hidden rounded-card border border-border bg-field shadow-2xl"
+          className="absolute right-0 top-full z-50 mt-2 w-[min(18rem,calc(100vw-1rem))] overflow-hidden rounded-card border border-border bg-field shadow-2xl max-sm:fixed max-sm:inset-x-2 max-sm:mt-0 max-sm:w-auto"
+          // Phones: the balance sits mid-header, so the menu spans the screen just under it instead of spilling off the left edge.
+          style={narrow ? { top: (ref.current?.getBoundingClientRect().bottom ?? 56) + 6 } : undefined}
         >
           <div className="flex items-center justify-between px-4 pt-3 pb-1 text-xs text-muted">
             <span>Contas</span>
