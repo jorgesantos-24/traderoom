@@ -268,3 +268,34 @@ export interface OtcExposure {
   houseAtPriceCents: number | null;
   serverNowMs: number;
 }
+
+/** Open bets of one asset and one order duration (M1, M5, M15…), real accounts. */
+export interface OtcBoardCell {
+  durationSec: number;
+  call: OtcExposureSide;
+  put: OtcExposureSide;
+  /** Distinct clients. */
+  traders: number;
+  /** Earliest expiry among these orders, epoch ms. */
+  nextCloseMs: number;
+}
+
+export interface OtcBoardAsset {
+  assetId: number;
+  symbol: string;
+  display: string;
+  kind: PriceOverrideKind;
+  /** By duration, shortest first. */
+  cells: OtcBoardCell[];
+  stakeCents: number;
+  traders: number;
+}
+
+/** GET /api/admin/otc-override/board: where the real money is open right now, every asset. */
+export interface OtcBoard {
+  /** Only assets with open orders, most money first. */
+  assets: OtcBoardAsset[];
+  stakeCents: number;
+  traders: number;
+  serverNowMs: number;
+}

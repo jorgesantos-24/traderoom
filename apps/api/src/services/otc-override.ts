@@ -11,6 +11,8 @@ import {
   otcOverrideRampStartMs,
   RedisKeys,
   type AuditAction,
+  type OtcBoard,
+  type OtcBoardAsset,
   type OtcExposure,
   type OtcExposureBucket,
   type OtcExposureQuery,
@@ -51,6 +53,8 @@ export interface OtcOverrideService {
   publicState(symbol: string): Promise<PublicOverrideState>;
   /** Open bets on one asset right now (real accounts), and the house result at a price. */
   exposure(q: OtcExposureQuery): Promise<OtcExposure>;
+  /** Open bets (real accounts) on every asset, by order duration. */
+  board(): Promise<OtcBoard>;
 }
 
 interface Row {
@@ -279,6 +283,66 @@ export function createOtcOverrideService(deps: OtcOverrideServiceDeps): OtcOverr
         open,
         closing: close === null ? null : closing,
         houseAtPriceCents: at === null ? null : house,
+        serverNowMs: now(),
+      };
+    },
+
+    async board() {
+      const [cells, people] = await Promise.all([
+        pool.query<{
+          asset_id: number;
+          symbol: string;
+          display: string;
+          kind: PriceOverrideKind;
+          duration_sec: number;
+          direction: 'call' | 'put';
+          n: number;
+          stake: string;
+          next_close: Date;
+        }>(
+          `select o.asset_id, a.symbol, a.display, a.kind, o.duration_sec, o.direction,
+                  count(*)::int as n, sum(o.stake_cents)::text as stake, min(o.expires_at) as next_close
+             from orders o join assets a on a.id = o.asset_id
+            where o.status = 'open' and o.account = 'real'
+            group by o.asset_id, a.symbol, a.display, a.kind, o.duration_sec, o.direction`,
+        ),
+        // Distinct clients per asset/duration, per asset, and overall (grouping sets).
+        pool.query<{ asset_id: number | null; duration_sec: number | null; t: number }>(
+          `select o.asset_id, o.duration_sec, count(distinct o.user_id)::int as t
+             from orders o
+            where o.status = 'open' and o.account = 'real'
+            group by grouping sets ((o.asset_id, o.duration_sec), (o.asset_id), ())`,
+        ),
+      ]);
+      const traders = new Map(people.rows.map((r) => [`${r.asset_id ?? ''}/${r.duration_sec ?? ''}`, r.t]));
+      const byAsset = new Map<number, OtcBoardAsset>();
+      for (const r of cells.rows) {
+        let a = byAsset.get(r.asset_id);
+        if (!a) {
+          a = { assetId: r.asset_id, symbol: r.symbol, display: r.display, kind: r.kind, cells: [], stakeCents: 0, traders: traders.get(`${r.asset_id}/`) ?? 0 };
+          byAsset.set(r.asset_id, a);
+        }
+        let c = a.cells.find((x) => x.durationSec === r.duration_sec);
+        if (!c) {
+          c = {
+            durationSec: r.duration_sec,
+            call: { orders: 0, stakeCents: 0 },
+            put: { orders: 0, stakeCents: 0 },
+            traders: traders.get(`${r.asset_id}/${r.duration_sec}`) ?? 0,
+            nextCloseMs: r.next_close.getTime(),
+          };
+          a.cells.push(c);
+        }
+        c[r.direction] = { orders: r.n, stakeCents: Number(r.stake) };
+        c.nextCloseMs = Math.min(c.nextCloseMs, r.next_close.getTime());
+        a.stakeCents += Number(r.stake);
+      }
+      const assets = [...byAsset.values()].sort((x, y) => y.stakeCents - x.stakeCents || x.display.localeCompare(y.display));
+      for (const a of assets) a.cells.sort((x, y) => x.durationSec - y.durationSec);
+      return {
+        assets,
+        stakeCents: assets.reduce((sum, a) => sum + a.stakeCents, 0),
+        traders: traders.get('/') ?? 0,
         serverNowMs: now(),
       };
     },

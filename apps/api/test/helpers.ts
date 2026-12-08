@@ -110,6 +110,7 @@ export const unusedOtcOverride: OtcOverrideService = {
   get: notUsed('otcOverride.get'),
   apply: notUsed('otcOverride.apply'),
   release: notUsed('otcOverride.release'),
+  board: notUsed('otcOverride.board'),
   publicState: notUsed('otcOverride.publicState'),
   exposure: notUsed('otcOverride.exposure'),
 };

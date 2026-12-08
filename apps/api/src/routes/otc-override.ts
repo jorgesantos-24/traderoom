@@ -18,6 +18,10 @@ export function otcOverrideRoutes(app: FastifyInstance, deps: { otcOverride: Otc
     return reply.header('cache-control', noStore).send(await deps.otcOverride.exposure(q));
   });
 
+  app.get('/api/admin/otc-override/board', guard, async (_req, reply) => {
+    return reply.header('cache-control', noStore).send(await deps.otcOverride.board());
+  });
+
   app.post('/api/admin/otc-override', guard, async (req, reply) => {
     const input = OtcOverrideInput.parse(req.body);
     const override = await deps.otcOverride.apply(authOf(req).user.id, input);

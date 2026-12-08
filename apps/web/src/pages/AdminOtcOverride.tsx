@@ -12,6 +12,8 @@ import {
   OTC_OVERRIDE_TICKS_STEP,
   type CandleInterval,
   type OverrideDirection,
+  type OtcBoard,
+  type OtcBoardCell,
   type OtcExposure,
   type OtcExposureBucket,
   type OtcOverrideAsset,
@@ -353,6 +355,8 @@ function OverrideScreen() {
         {notice}
       </div>
 
+      <OpenBetsBoard selectedId={assetId} pickable={new Set(assets.map((a) => a.id))} onPick={setAssetId} />
+
       <Card className="flex flex-wrap items-end gap-4 p-4">
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${ids}-asset`} className="text-sm font-medium">
@@ -645,6 +649,158 @@ function ExposurePanel({
         </>
       )}
     </Card>
+  );
+}
+
+/** Durations always shown as columns, even with no money in them. */
+const BOARD_DURATIONS_SEC = [60, 300, 900];
+const durationLabel = (sec: number) => (sec % 60 === 0 ? `M${sec / 60}` : `${sec}s`);
+
+/**
+ * Where the real money is open right now: every asset with open orders, split by order duration
+ * (M1, M5, M15…), most money first. Clicking a row opens that asset below.
+ */
+function OpenBetsBoard({ selectedId, pickable, onPick }: { selectedId: number | null; pickable: ReadonlySet<number>; onPick(id: number): void }) {
+  const [data, setData] = useState<OtcBoard | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const now = useServerNow(1000);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const load = () =>
+      api.admin.otcBoard(ctrl.signal).then(
+        (r) => {
+          setData(r);
+          setError(null);
+        },
+        (err: unknown) => {
+          if (!ctrl.signal.aborted) setError(errMsg(err, 'Erro ao carregar as ordens abertas.'));
+        },
+      );
+    void load();
+    const t = setInterval(() => void load(), EXPOSURE_POLL_MS);
+    return () => {
+      ctrl.abort();
+      clearInterval(t);
+    };
+  }, []);
+
+  const durations = useMemo(() => {
+    const all = new Set(BOARD_DURATIONS_SEC);
+    for (const a of data?.assets ?? []) for (const c of a.cells) all.add(c.durationSec);
+    return [...all].sort((x, y) => x - y);
+  }, [data]);
+
+  return (
+    <Card className="flex flex-col gap-3 p-4" data-testid="otc-board">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold">Onde o dinheiro está agora</h2>
+        <span className="text-xs text-muted">
+          {data && data.assets.length > 0 && (
+            <>
+              <span className="font-mono font-semibold text-text tabular-nums">{formatMoney(data.stakeCents)}</span> em aberto ·{' '}
+              {data.traders} {data.traders === 1 ? 'cliente' : 'clientes'} ·{' '}
+            </>
+          )}
+          Contas reais · atualiza a cada {EXPOSURE_POLL_MS / 1000} s
+        </span>
+      </div>
+      {data === null ? (
+        error ? (
+          <p className="text-sm text-down">{error}</p>
+        ) : (
+          <p className="text-sm text-muted">Carregando…</p>
+        )
+      ) : data.assets.length === 0 ? (
+        <p className="text-sm text-muted" data-testid="otc-board-empty">
+          Nenhuma ordem aberta em conta real agora.
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[40rem] border-collapse text-sm">
+            <caption className="sr-only">Ordens abertas por ativo e tempo de expiração</caption>
+            <thead>
+              <tr className="text-left text-xs text-muted">
+                <th scope="col" className="py-1.5 pr-3 font-medium">
+                  Ativo
+                </th>
+                {durations.map((d) => (
+                  <th key={d} scope="col" className="px-2 py-1.5 font-medium">
+                    {durationLabel(d)}
+                  </th>
+                ))}
+                <th scope="col" className="py-1.5 pl-2 text-right font-medium">
+                  Total
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {data.assets.map((a) => {
+                const canPick = pickable.has(a.assetId);
+                const selected = a.assetId === selectedId;
+                return (
+                  <tr
+                    key={a.assetId}
+                    data-testid={`otc-board-${a.symbol}`}
+                    className={cx('align-top', canPick && 'cursor-pointer hover:bg-field', selected && 'bg-field')}
+                    onClick={canPick ? () => onPick(a.assetId) : undefined}
+                  >
+                    <th scope="row" className="py-2 pr-3 text-left font-medium">
+                      {canPick ? (
+                        <button type="button" className="text-left hover:text-brand" aria-pressed={selected} onClick={() => onPick(a.assetId)}>
+                          {a.display}
+                        </button>
+                      ) : (
+                        a.display
+                      )}
+                      <span className="block text-xs font-normal text-muted">
+                        {a.traders} {a.traders === 1 ? 'cliente' : 'clientes'}
+                        {a.kind === 'market' ? ' · mercado' : ''}
+                      </span>
+                    </th>
+                    {durations.map((d) => (
+                      <td key={d} className="px-2 py-2">
+                        <BoardCell c={a.cells.find((c) => c.durationSec === d) ?? null} now={now} />
+                      </td>
+                    ))}
+                    <td className="py-2 pl-2 text-right font-mono font-semibold tabular-nums">{formatMoney(a.stakeCents)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {data !== null && error && <p className="text-xs text-warn">{error}</p>}
+    </Card>
+  );
+}
+
+function BoardCell({ c, now }: { c: OtcBoardCell | null; now: number }) {
+  if (!c) return <span className="text-muted">—</span>;
+  const total = c.call.stakeCents + c.put.stakeCents;
+  const callPct = total > 0 ? (c.call.stakeCents / total) * 100 : 50;
+  return (
+    <div className="flex min-w-[8.5rem] flex-col gap-1">
+      <span className="font-mono font-semibold tabular-nums">{formatMoney(total)}</span>
+      <div className="flex h-1.5 overflow-hidden rounded-full bg-border" aria-hidden>
+        <div className="bg-up" style={{ width: `${callPct}%` }} />
+        <div className="bg-down" style={{ width: `${100 - callPct}%` }} />
+      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-2 font-mono text-xs tabular-nums">
+        <dt className="text-up">↑ Compra</dt>
+        <dd className="text-right" title={`${c.call.orders} ${c.call.orders === 1 ? 'ordem' : 'ordens'}`}>
+          {formatMoney(c.call.stakeCents)}
+        </dd>
+        <dt className="text-down">↓ Venda</dt>
+        <dd className="text-right" title={`${c.put.orders} ${c.put.orders === 1 ? 'ordem' : 'ordens'}`}>
+          {formatMoney(c.put.stakeCents)}
+        </dd>
+      </dl>
+      <span className="text-xs text-muted">
+        {c.traders} {c.traders === 1 ? 'cliente' : 'clientes'} · fecha em {formatCountdown(Math.max(0, c.nextCloseMs - now))}
+      </span>
+    </div>
   );
 }
 

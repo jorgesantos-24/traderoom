@@ -16,6 +16,7 @@ import {
   parseOtcOverride,
   RedisKeys,
   Registry,
+  type OtcBoardAsset,
   type OtcOverrideState,
   type PriceRecord,
 } from '@traderoom/shared';
@@ -958,5 +959,40 @@ describe('exposure (open bets on the asset)', () => {
     expect(bare.closing).toBeNull();
     expect(bare.houseAtPriceCents).toBeNull();
     await pool.query('delete from orders where asset_id = $1', [ids.b]);
+  });
+});
+
+describe('board (open bets on every asset, by duration)', () => {
+  it('groups real open orders by asset and duration, most money first, with clients and the next close', async () => {
+    // Earlier tests may leave open orders (with ledger rows) on these assets: take them out of the count.
+    await pool.query(`update orders set status = 'void' where asset_id = any($1::int[]) and status = 'open'`, [[ids.a, ids.b]]);
+    const [u1, u2] = [await newUser('Board 1'), await newUser('Board 2')];
+    const order = (user: string, asset: number, dir: 'call' | 'put', stake: number, durationSec: number, expiresMs: number, account = 'real', status = 'open') =>
+      pool.query(
+        `insert into orders (user_id, asset_id, direction, stake_cents, payout_pct, duration_sec, open_price, opens_at, expires_at, idempotency_key, account, status)
+         values ($1, $2, $3, $4, 90, $5, '100.00', $6, $7, $8, $9, $10)`,
+        [user, asset, dir, stake, durationSec, new Date(T0), new Date(expiresMs), randomUUID(), account, status],
+      );
+    await order(u1, ids.a, 'call', 1000, 60, T0 + MIN);
+    await order(u2, ids.a, 'put', 400, 60, T0 + 2 * MIN);
+    await order(u1, ids.a, 'call', 200, 300, T0 + 5 * MIN);
+    await order(u2, ids.b, 'put', 5000, 900, T0 + 15 * MIN);
+    await order(u1, ids.b, 'call', 99999, 60, T0 + MIN, 'demo'); // ignored
+    await order(u1, ids.b, 'call', 7777, 60, T0 + MIN, 'real', 'won'); // settled: ignored
+
+    const b = await svc.board();
+    const mine = b.assets.filter((a) => a.assetId === ids.a || a.assetId === ids.b);
+    expect(mine.map((a) => a.assetId)).toEqual([ids.b, ids.a]);
+    const [bb, aa] = mine as [OtcBoardAsset, OtcBoardAsset];
+    expect(bb).toMatchObject({ stakeCents: 5000, traders: 1 });
+    expect(bb.cells).toEqual([{ durationSec: 900, call: { orders: 0, stakeCents: 0 }, put: { orders: 1, stakeCents: 5000 }, traders: 1, nextCloseMs: T0 + 15 * MIN }]);
+    expect(aa).toMatchObject({ stakeCents: 1600, traders: 2 });
+    expect(aa.cells).toEqual([
+      { durationSec: 60, call: { orders: 1, stakeCents: 1000 }, put: { orders: 1, stakeCents: 400 }, traders: 2, nextCloseMs: T0 + MIN },
+      { durationSec: 300, call: { orders: 1, stakeCents: 200 }, put: { orders: 0, stakeCents: 0 }, traders: 1, nextCloseMs: T0 + 5 * MIN },
+    ]);
+    expect(b.stakeCents).toBeGreaterThanOrEqual(6600);
+    expect(b.traders).toBeGreaterThanOrEqual(2);
+    await pool.query('delete from orders where user_id = any($1::uuid[])', [[u1, u2]]);
   });
 });

@@ -34,6 +34,7 @@ import {
   type LedgerEntryView,
   type OrderStatus,
   type OrderView,
+  type OtcBoard,
   type OtcExposure,
   type OtcOverrideInput,
   type OtcOverrideState,
@@ -301,6 +302,7 @@ export const api = {
       if (q.price !== undefined) qs.set('price', String(q.price));
       return request<OtcExposure>('GET', `/api/admin/otc-override/exposure?${qs}`, { signal });
     },
+    otcBoard: async (signal?: AbortSignal) => request<OtcBoard>('GET', '/api/admin/otc-override/board', { signal }),
     releaseOtcOverride: async () => (await request<{ released: boolean }>('DELETE', '/api/admin/otc-override')).released,
   },
 
