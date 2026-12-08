@@ -16,6 +16,7 @@ import { KycTab } from '../components/AdminKyc';
 import { LogsTab } from '../components/AdminLogs';
 import { OnlineTab } from '../components/AdminOnline';
 import { ResultsTab } from '../components/AdminResults';
+import { WithdrawalsTab } from '../components/AdminWithdrawals';
 import { AppShell } from '../components/AppShell';
 import { Dialog } from '../components/Dialog';
 import { PagedFooter } from '../components/PagedFooter';
@@ -34,6 +35,7 @@ const TABS = [
   { id: 'logs', label: 'Logs' },
   { id: 'results', label: 'Resultados' },
   { id: 'kyc', label: 'Verificações' },
+  { id: 'withdrawals', label: 'Saques' },
   { id: 'assets', label: 'Ativos' },
   { id: 'indicators', label: 'Indicadores' },
   { id: 'coupons', label: 'Cupons' },
@@ -128,6 +130,7 @@ export function AdminPage() {
         {tab === 'logs' && <LogsTab />}
         {tab === 'results' && <ResultsTab />}
         {tab === 'kyc' && <KycTab onNotice={setNotice} />}
+        {tab === 'withdrawals' && <WithdrawalsTab onNotice={setNotice} />}
         {tab === 'assets' && <AssetsTab onNotice={setNotice} />}
         {tab === 'indicators' && <IndicatorsTab onNotice={setNotice} />}
         {tab === 'coupons' && <CouponsTab onNotice={setNotice} />}

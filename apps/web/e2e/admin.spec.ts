@@ -171,11 +171,8 @@ test('admin credits, blocks and unblocks a user, edits an asset, and every actio
   await expect.poll(async () => nb(await logRow.textContent())).toContain('+US$ 50,00');
   await page.getByRole('button', { name: 'Ajustes' }).click();
   await expect(logRow).toHaveCount(1);
-  await page.getByRole('button', { name: 'Operações' }).click();
+  await page.getByRole('button', { name: 'Depósitos' }).click();
   await expect(page.getByText('Nenhum movimento')).toBeVisible();
-  // Deposits and withdrawals are not shown in the admin.
-  await expect(page.getByRole('button', { name: 'Depósitos' })).toHaveCount(0);
-  await expect(page.getByRole('tab', { name: 'Saques' })).toHaveCount(0);
 
   // Resultados: house result for each period, switching between them.
   await page.getByRole('tab', { name: 'Resultados' }).click();
