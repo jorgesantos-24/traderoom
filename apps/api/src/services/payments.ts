@@ -566,7 +566,7 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
         await sendPayout(id, adminId);
       } catch (err) {
         if (err instanceof GatewayError && gateway) {
-          throw new AppError(502, ErrorCode.Unavailable, `A ${gateway.label} recusou o envio: ${err.message}`);
+          throw new AppError(502, ErrorCode.Unavailable, `O gateway de pagamento recusou o envio: ${err.message}`);
         }
         throw err;
       }

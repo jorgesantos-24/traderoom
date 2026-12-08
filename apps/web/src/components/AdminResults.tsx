@@ -108,7 +108,7 @@ export function ResultsTab() {
 
       <Hero p={p} label={meta.long} />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat label="Entradas" value={p.entries.toLocaleString('pt-BR')} hint={`${p.traders} ${p.traders === 1 ? 'cliente' : 'clientes'}`} />
         <Stat label="Volume apostado" value={formatMoney(p.volumeCents)} hint={p.entries ? `média ${formatMoney(Math.round(p.volumeCents / p.entries))}` : undefined} />
         <Stat
@@ -118,14 +118,6 @@ export function ResultsTab() {
           valueClass={p.won > p.lost ? 'text-down' : undefined}
         />
         <Stat label="Margem sobre o volume" value={pct(p.houseCents, p.volumeCents)} valueClass={tone(p.houseCents)} hint="resultado ÷ volume" />
-        <Stat label="Depósitos" value={formatMoney(p.depositsCents)} hint={`${p.depositsCount} pagos`} valueClass="text-up" />
-        <Stat label="Saques" value={formatMoney(p.withdrawalsCents)} hint={`${p.withdrawalsCount} concluídos`} valueClass="text-warn" />
-        <Stat
-          label="Fluxo de caixa"
-          value={formatSignedMoney(p.depositsCents - p.withdrawalsCents)}
-          hint="depósitos − saques"
-          valueClass={tone(p.depositsCents - p.withdrawalsCents)}
-        />
         <Stat
           label="Em aberto agora"
           value={`${d.openNow.orders} ${d.openNow.orders === 1 ? 'ordem' : 'ordens'}`}
@@ -222,8 +214,6 @@ function Compare({ d, active, onPick }: { d: AdminResultsResponse; active: Perio
             <th className="px-4 py-2 text-right font-medium">Entradas</th>
             <th className="px-4 py-2 text-right font-medium">Volume</th>
             <th className="px-4 py-2 text-right font-medium">Ganhas / perdidas</th>
-            <th className="px-4 py-2 text-right font-medium">Depósitos</th>
-            <th className="px-4 py-2 text-right font-medium">Saques</th>
             <th className="px-4 py-2 text-right font-medium">Lucro da casa</th>
           </tr>
         </thead>
@@ -242,8 +232,6 @@ function Compare({ d, active, onPick }: { d: AdminResultsResponse; active: Perio
                 <td className="tabular px-4 py-2 text-right">
                   <span className="text-up">{p.won}</span> / <span className="text-down">{p.lost}</span>
                 </td>
-                <td className="tabular whitespace-nowrap px-4 py-2 text-right">{formatMoney(p.depositsCents)}</td>
-                <td className="tabular whitespace-nowrap px-4 py-2 text-right">{formatMoney(p.withdrawalsCents)}</td>
                 <td className={cx('tabular whitespace-nowrap px-4 py-2 text-right font-bold', tone(p.houseCents))}>{formatSignedMoney(p.houseCents)}</td>
               </tr>
             );

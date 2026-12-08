@@ -15,6 +15,9 @@ const GROUP_LABEL: Record<ActivityGroup, string> = {
   withdrawals: 'Saques',
   adjustments: 'Ajustes',
 };
+/** Deposits and withdrawals stay in the system but are not shown in the admin. */
+const SHOWN_GROUPS = ACTIVITY_GROUPS.filter((g) => g !== 'deposits' && g !== 'withdrawals');
+const HIDDEN_KINDS: ReadonlySet<string> = new Set(['deposit', 'deposit_reversal', 'withdrawal', 'withdrawal_return']);
 type Account = 'real' | 'demo' | 'all';
 const ACCOUNT_OPTIONS: Array<[Account, string]> = [
   ['real', 'Real'],
@@ -86,6 +89,7 @@ export function LogsTab() {
   );
   const log = usePaged<AdminActivityView>(fetchPage, filterKey);
   const ready = log.status === 'ready';
+  const items = log.items.filter((e) => !HIDDEN_KINDS.has(e.kind));
 
   // Live: fetch the first page again and put what is new on top, highlighted for a few seconds.
   const prependRef = useRef(log.prepend);
@@ -132,7 +136,7 @@ export function LogsTab() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-text">Movimentos dos clientes</h2>
-            <p className="text-sm text-muted">Entradas, ganhos, depósitos, saques e ajustes, do mais recente para o mais antigo.</p>
+            <p className="text-sm text-muted">Entradas, ganhos e ajustes, do mais recente para o mais antigo.</p>
           </div>
           <button
             type="button"
@@ -156,7 +160,7 @@ export function LogsTab() {
             <button type="button" aria-pressed={group === ''} onClick={() => setGroup('')} className={chip(group === '')}>
               Tudo
             </button>
-            {ACTIVITY_GROUPS.map((g) => (
+            {SHOWN_GROUPS.map((g) => (
               <button key={g} type="button" aria-pressed={group === g} onClick={() => setGroup(g)} className={chip(group === g)}>
                 {GROUP_LABEL[g]}
               </button>
@@ -200,12 +204,12 @@ export function LogsTab() {
 
       {log.status === 'loading' && <LoadingState label="Carregando movimentos…" />}
       {log.status === 'error' && <ErrorState message={log.error ?? ''} onRetry={log.reload} />}
-      {ready && log.items.length === 0 && (
+      {ready && items.length === 0 && (
         <EmptyState title="Nenhum movimento" hint={query || group ? 'Tente outro filtro.' : 'Os movimentos dos clientes aparecem aqui.'} />
       )}
-      {ready && log.items.length > 0 && (
+      {ready && items.length > 0 && (
         <ul className="divide-y divide-border" aria-label="Movimentos, mais recentes primeiro">
-          {log.items.map((e) => (
+          {items.map((e) => (
             <ActivityRow key={e.id} e={e} fresh={fresh.has(e.id)} showAccount={account === 'all'} />
           ))}
         </ul>

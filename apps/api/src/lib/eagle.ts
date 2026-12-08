@@ -95,7 +95,7 @@ export function payoutStatus(raw: string | null): string {
 export function parseEagleCharge(body: unknown): ChargeState {
   const d = unwrap(body);
   const providerId = str(d.id) ?? str(d.transactionId);
-  if (!providerId) throw new GatewayError('Resposta da EaglePay sem id da transação.', 502);
+  if (!providerId) throw new GatewayError('Resposta do gateway sem id da transação.', 502);
   const meta = str(d.metadata);
   return {
     providerId,
@@ -108,7 +108,7 @@ export function parseEagleCharge(body: unknown): ChargeState {
 export function parseEaglePayout(body: unknown): PayoutState {
   const d = unwrap(body);
   const providerId = str(d.id);
-  if (!providerId) throw new GatewayError('Resposta da EaglePay sem id do saque.', 502);
+  if (!providerId) throw new GatewayError('Resposta do gateway sem id do saque.', 502);
   return {
     providerId,
     externalId: null,
@@ -186,7 +186,7 @@ export function createEagleGateway(opts: EagleOptions): PaymentGateway {
         signal: AbortSignal.timeout(opts.timeoutMs ?? 15_000),
       });
     } catch (err) {
-      throw new GatewayError(`Sem resposta da EaglePay (${err instanceof Error ? err.name : 'erro de rede'}).`, 504);
+      throw new GatewayError(`Sem resposta do gateway (${err instanceof Error ? err.name : 'erro de rede'}).`, 504);
     }
     const text = await res.text();
     let json: unknown = null;
@@ -198,14 +198,14 @@ export function createEagleGateway(opts: EagleOptions): PaymentGateway {
     if (!res.ok) {
       const j = obj(json);
       const msg = str(j.message) ?? str(j.error) ?? str(obj(j.error).message) ?? str(j.title) ?? str(j.detail) ?? text.slice(0, 200);
-      throw new GatewayError(`EaglePay respondeu ${res.status}: ${msg || 'sem detalhes'}`, res.status);
+      throw new GatewayError(`Gateway respondeu ${res.status}: ${msg || 'sem detalhes'}`, res.status);
     }
     return json;
   }
 
   return {
     name: 'eagle',
-    label: 'EaglePay',
+    label: 'Gateway',
 
     async createPixCharge(req) {
       const body = await call(
