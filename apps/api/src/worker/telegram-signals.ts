@@ -83,12 +83,15 @@ const WIN_CHEER = '<b>Green</b> ✅✅✅✅✅';
 const MIN_NOTICE_MS = 60_000;
 /** Candles (of the signal's expiry) read for the analysis; it needs at least 30. */
 const ANALYSIS_CANDLES = 40;
+/** After a signal that could not be delivered, wait this long before trying a new one. */
+const SIGNAL_RETRY_PAUSE_MS = 20_000;
 
 /**
  * Posts the daily signals to Telegram: per session an announcement, one signal before each entry,
  * the real result of each signal (platform prices, same rule as order settlement) as a reply to it,
  * and a report once all are decided. State lives in Postgres; each message is claimed by a row
- * before sending, so restarts never repeat one (a send that fails is logged and skipped).
+ * before sending, so restarts never repeat one (a send that fails is logged and skipped; a signal
+ * that fails is dropped, so no result goes out for an entry nobody saw).
  */
 export class TelegramSignals {
   private timer: NodeJS.Timeout | null = null;
@@ -96,6 +99,8 @@ export class TelegramSignals {
   private readonly sent: Counter;
   private readonly failed: Counter;
   private readonly keys: string[];
+  /** Per day/session: no new signal before this time, after one could not be delivered. */
+  private readonly signalRetryAt = new Map<string, number>();
 
   constructor(
     private readonly deps: SignalDeps,
@@ -245,6 +250,7 @@ export class TelegramSignals {
   }
 
   private async post(day: string, session: string, seq: number, entryAt: number): Promise<void> {
+    if (this.now() < (this.signalRetryAt.get(`${day}/${session}`) ?? 0)) return;
     const exists = await this.deps.pool.query('select 1 from telegram_signals where day = $1 and session = $2 and seq = $3', [day, session, seq]);
     if (exists.rowCount) return;
     // Stopped sessions post nothing more; and a signal waits for the previous one's result, so the stop
@@ -312,7 +318,15 @@ export class TelegramSignals {
     if (!id) return;
     const text = signalText({ display, direction: pick.direction, entryAt, expirySec: this.opts.expirySec, gales: this.opts.gales }, this.opts.links);
     const messageId = await this.send('signal', text);
-    if (messageId !== null) await this.deps.pool.query('update telegram_signals set message_id = $2 where id = $1', [id, messageId]);
+    if (messageId === null) {
+      // Nobody saw this entry: drop it so no result is posted for it and the score leaves it out. A later
+      // tick picks a fresh entry (after a short pause, so an outage is not hammered every tick).
+      await this.deps.pool.query('delete from telegram_signals where id = $1', [id]);
+      this.signalRetryAt.set(`${day}/${session}`, this.now() + SIGNAL_RETRY_PAUSE_MS);
+      this.deps.log.warn({ room: this.opts.room, day, session, seq, display }, 'telegram signal not delivered; entry dropped');
+      return;
+    }
+    await this.deps.pool.query('update telegram_signals set message_id = $2 where id = $1', [id, messageId]);
     this.deps.log.info({ room: this.opts.room, day, session, seq, display, direction: pick.direction, strength: pick.strength, confirmed: pick.confirmed }, 'telegram signal posted');
   }
 

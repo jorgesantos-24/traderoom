@@ -112,6 +112,39 @@ describe('TelegramSignals', () => {
     expect(rows).toEqual(posted.map((m) => ({ result: 'win', result_step: 0, message_id: String(m.id) })));
   });
 
+  it('drops a signal Telegram did not take: no result for it, a fresh entry later', async () => {
+    await clean();
+    const sent: Array<{ id: number; text: string; replyTo: number | null }> = [];
+    let failNextSignal = true;
+    const push = (text: string, replyTo: number | null) => (sent.push({ id: sent.length + 1, text, replyTo }), sent.length);
+    const telegram: TelegramClient = {
+      send: async (text, o) => {
+        if (failNextSignal && text.includes('OPERAÇÃO CONFIRMADA')) {
+          failNextSignal = false;
+          throw new Error('telegram sendMessage failed: fetch failed (ECONNRESET)');
+        }
+        return push(text, o?.replyTo ?? null);
+      },
+      sendPhoto: async (_url, caption) => push(caption, null),
+      sendSticker: async (fileId, o) => push(`[sticker ${fileId}]`, o?.replyTo ?? null),
+    };
+    let now = START - 16 * 60_000;
+    const signals = new TelegramSignals(
+      { pool, telegram, log: Fastify({ logger: false }).log, metrics: new Registry(), now: () => now },
+      { ...SIGNAL_DEFAULTS, symbols: [SYMBOL], links: { signupUrl: 'https://x.test/register' }, publicOrigin: 'https://x.test', weeklyPosts: [] },
+    );
+    for (; now <= START + 90 * 60_000; now += 15_000) await signals.tick();
+
+    const posted = sent.filter((m) => m.text.includes('OPERAÇÃO CONFIRMADA'));
+    expect(posted).toHaveLength(4);
+    // The failed post was dropped and tried again 20 s later, still in time for the 09:05 entry.
+    expect(posted[0]!.text).toContain('Entrada às: <b>09:05');
+    const results = sent.filter((m) => m.text.startsWith('[sticker '));
+    expect(results.map((m) => m.replyTo)).toEqual(posted.map((m) => m.id));
+    const { rows } = await pool.query('select message_id from telegram_signals where day = $1 order by seq', [DAY]);
+    expect(rows.map((r) => r.message_id)).toEqual(posted.map((m) => String(m.id)));
+  });
+
   it('stops the session at 2 losses: stop message and score, no more signals, no report', async () => {
     await clean();
     for (const seq of [1, 2]) {
