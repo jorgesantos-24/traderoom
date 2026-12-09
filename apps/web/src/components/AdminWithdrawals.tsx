@@ -124,16 +124,6 @@ export function WithdrawalsTab({ onNotice }: { onNotice(m: string): void }) {
                       <div className="text-xs text-muted">
                         {w.method === 'crypto' ? 'Cripto' : w.speed === 'instant' ? 'Automático' : 'Normal'}
                       </div>
-                      {w.method === 'crypto' && w.status === 'processing' && w.providerStatus === 'creating' && (
-                        <div className="text-xs text-warn">Aguardando verificação 2FA na NOWPayments</div>
-                      )}
-                      {w.method === 'crypto' && w.status === 'processing' && w.providerStatus === 'error' && (
-                        <div className="text-xs text-down">Falha no gateway cripto; confira no painel da NOWPayments</div>
-                      )}
-                      {w.status === 'processing' && w.providerStatus === 'awaiting' && (
-                        <div className="text-xs text-muted">Em análise no gateway (pode levar algumas horas)</div>
-                      )}
-                      {w.lastError && w.status === 'approved' && <div className="text-xs text-down">{w.lastError}</div>}
                       {w.note && <div className="text-xs text-muted">{w.note}</div>}
                     </td>
                     <td className="whitespace-nowrap px-4 py-2 text-right">
