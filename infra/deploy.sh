@@ -110,7 +110,10 @@ provision() {
     unset current
   fi
   local name var
-  for pair in traderoom-smtp-pass:SMTP_PASS traderoom-novus-api-key:NOVUS_API_KEY traderoom-novus-webhook-secret:NOVUS_WEBHOOK_SECRET     traderoom-eagle-client-id:EAGLE_CLIENT_ID traderoom-eagle-public-key:EAGLE_PUBLIC_KEY traderoom-eagle-secret-key:EAGLE_SECRET_KEY; do
+  for pair in traderoom-smtp-pass:SMTP_PASS traderoom-novus-api-key:NOVUS_API_KEY traderoom-novus-webhook-secret:NOVUS_WEBHOOK_SECRET     traderoom-eagle-client-id:EAGLE_CLIENT_ID traderoom-eagle-public-key:EAGLE_PUBLIC_KEY traderoom-eagle-secret-key:EAGLE_SECRET_KEY \
+    traderoom-nowpayments-api-key:NOWPAYMENTS_API_KEY traderoom-nowpayments-ipn-secret:NOWPAYMENTS_IPN_SECRET \
+    traderoom-nowpayments-email:NOWPAYMENTS_EMAIL traderoom-nowpayments-password:NOWPAYMENTS_PASSWORD \
+    traderoom-nowpayments-2fa-secret:NOWPAYMENTS_2FA_SECRET; do
     name=${pair%%:*} var=${pair#*:}
     [[ -n ${!var:-} ]] || continue
     exists g secrets describe "$name" || g secrets create "$name" --replication-policy user-managed --locations "$REGION"
@@ -125,7 +128,8 @@ provision() {
     g projects add-iam-policy-binding "$GCP_PROJECT" --member "serviceAccount:$SA" --role "$role" --condition None >/dev/null
   done
   for s in traderoom-db-password traderoom-resend-api-key traderoom-smtp-pass traderoom-novus-api-key traderoom-novus-webhook-secret     traderoom-eagle-client-id traderoom-eagle-public-key traderoom-eagle-secret-key \
-    traderoom-telegram-bot-token traderoom-telegram-channel-id; do
+    traderoom-nowpayments-api-key traderoom-nowpayments-ipn-secret traderoom-nowpayments-email traderoom-nowpayments-password \
+    traderoom-nowpayments-2fa-secret traderoom-telegram-bot-token traderoom-telegram-channel-id; do
     if exists g secrets describe "$s"; then
       g secrets add-iam-policy-binding "$s" --member "serviceAccount:$SA" --role roles/secretmanager.secretAccessor >/dev/null
     fi

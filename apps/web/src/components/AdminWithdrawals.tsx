@@ -109,17 +109,27 @@ export function WithdrawalsTab({ onNotice }: { onNotice(m: string): void }) {
                       </div>
                     </td>
                     <td className="px-4 py-2">
-                      <div className="text-xs text-muted">{PIX_KEY_LABEL[w.pixKeyType]}</div>
-                      <div className="break-all">{w.pixKey}</div>
+                      <div className="text-xs text-muted">
+                        {w.method === 'crypto' ? w.cryptoAsset : w.pixKeyType ? PIX_KEY_LABEL[w.pixKeyType] : ''}
+                      </div>
+                      <div className="break-all">{w.method === 'crypto' ? w.cryptoAddress : w.pixKey}</div>
                     </td>
                     <td className="tabular whitespace-nowrap px-4 py-2 text-right font-semibold">
-                      {formatBrl(w.pixAmountCents)}
+                      {w.method === 'crypto' ? `${(w.pixAmountCents / 100).toFixed(2)} USDT` : formatBrl(w.pixAmountCents)}
                       <div className="text-xs font-normal text-muted">{formatMoney(w.amountCents)}</div>
                       {w.feeCents > 0 && <div className="text-xs font-normal text-muted">taxa {formatMoney(w.feeCents)}</div>}
                     </td>
                     <td className="px-4 py-2">
                       <div>{WITHDRAWAL_STATUS_LABEL[w.status]}</div>
-                      <div className="text-xs text-muted">{w.speed === 'instant' ? 'Automático' : 'Normal'}</div>
+                      <div className="text-xs text-muted">
+                        {w.method === 'crypto' ? 'Cripto' : w.speed === 'instant' ? 'Automático' : 'Normal'}
+                      </div>
+                      {w.method === 'crypto' && w.status === 'processing' && w.providerStatus === 'creating' && (
+                        <div className="text-xs text-warn">Aguardando verificação 2FA na NOWPayments</div>
+                      )}
+                      {w.method === 'crypto' && w.status === 'processing' && w.providerStatus === 'error' && (
+                        <div className="text-xs text-down">Falha no gateway cripto; confira no painel da NOWPayments</div>
+                      )}
                       {w.status === 'processing' && w.providerStatus === 'awaiting' && (
                         <div className="text-xs text-muted">Em análise no gateway (pode levar algumas horas)</div>
                       )}
@@ -157,19 +167,28 @@ export function WithdrawalsTab({ onNotice }: { onNotice(m: string): void }) {
       <Dialog open={confirm !== null} title="Aprovar saque" onClose={() => setConfirm(null)}>
         {confirm && (
           <>
-            <p className="text-sm">
-              Enviar <strong>{formatBrl(confirm.pixAmountCents)}</strong> ({formatMoney(confirm.amountCents - confirm.feeCents)}
-              {confirm.feeCents > 0 ? ` de ${formatMoney(confirm.amountCents)}, taxa ${formatMoney(confirm.feeCents)}` : ''};{' '}
-              {formatFxRate(confirm.fxRate)}) por Pix para a chave {PIX_KEY_LABEL[confirm.pixKeyType]}{' '}
-              <strong className="break-all">{confirm.pixKey}</strong> ({confirm.userName})? O dinheiro sai do saldo da empresa no gateway e
-              não dá para desfazer.
-            </p>
+            {confirm.method === 'crypto' ? (
+              <p className="text-sm">
+                Enviar <strong>{(confirm.pixAmountCents / 100).toFixed(2)} USDT</strong> (rede TRC20
+                {confirm.feeCents > 0 ? `; de ${formatMoney(confirm.amountCents)}, taxa ${formatMoney(confirm.feeCents)}` : ''}) para a
+                carteira <strong className="break-all">{confirm.cryptoAddress}</strong> ({confirm.userName})? O valor sai do saldo da
+                NOWPayments e não dá para desfazer.
+              </p>
+            ) : (
+              <p className="text-sm">
+                Enviar <strong>{formatBrl(confirm.pixAmountCents)}</strong> ({formatMoney(confirm.amountCents - confirm.feeCents)}
+                {confirm.feeCents > 0 ? ` de ${formatMoney(confirm.amountCents)}, taxa ${formatMoney(confirm.feeCents)}` : ''};{' '}
+                {formatFxRate(confirm.fxRate)}) por Pix para a chave {confirm.pixKeyType ? PIX_KEY_LABEL[confirm.pixKeyType] : ''}{' '}
+                <strong className="break-all">{confirm.pixKey}</strong> ({confirm.userName})? O dinheiro sai do saldo da empresa no gateway
+                e não dá para desfazer.
+              </p>
+            )}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setConfirm(null)}>
                 Cancelar
               </Button>
               <Button variant="up" busy={busy === confirm.id} onClick={() => void act(confirm, 'approve')}>
-                Enviar Pix
+                {confirm.method === 'crypto' ? 'Enviar USDT' : 'Enviar Pix'}
               </Button>
             </div>
           </>

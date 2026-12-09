@@ -41,6 +41,11 @@ novus_whsec=$(secret traderoom-novus-webhook-secret optional)
 eagle_client=$(secret traderoom-eagle-client-id optional)
 eagle_public=$(secret traderoom-eagle-public-key optional)
 eagle_secret=$(secret traderoom-eagle-secret-key optional)
+now_key=$(secret traderoom-nowpayments-api-key optional)
+now_ipn=$(secret traderoom-nowpayments-ipn-secret optional)
+now_email=$(secret traderoom-nowpayments-email optional)
+now_password=$(secret traderoom-nowpayments-password optional)
+now_2fa=$(secret traderoom-nowpayments-2fa-secret optional)
 telegram_token=$(secret traderoom-telegram-bot-token optional)
 telegram_channel=$(secret traderoom-telegram-channel-id optional)
 
@@ -59,6 +64,11 @@ tmp=$(mktemp "$OUT_DIR/.secrets.XXXXXX")
   if [[ -n $eagle_client ]]; then echo "EAGLE_CLIENT_ID=\"$eagle_client\""; fi
   if [[ -n $eagle_public ]]; then echo "EAGLE_PUBLIC_KEY=\"$eagle_public\""; fi
   if [[ -n $eagle_secret ]]; then echo "EAGLE_SECRET_KEY=\"$eagle_secret\""; fi
+  if [[ -n $now_key ]]; then echo "NOWPAYMENTS_API_KEY=\"$now_key\""; fi
+  if [[ -n $now_ipn ]]; then echo "NOWPAYMENTS_IPN_SECRET=\"$now_ipn\""; fi
+  if [[ -n $now_email ]]; then echo "NOWPAYMENTS_EMAIL=\"$now_email\""; fi
+  if [[ -n $now_password ]]; then echo "NOWPAYMENTS_PASSWORD=\"$now_password\""; fi
+  if [[ -n $now_2fa ]]; then echo "NOWPAYMENTS_2FA_SECRET=\"$now_2fa\""; fi
   if [[ -n $telegram_token ]]; then echo "TELEGRAM_BOT_TOKEN=\"$telegram_token\""; fi
   if [[ -n $telegram_channel ]]; then echo "TELEGRAM_CHANNEL_ID=\"$telegram_channel\""; fi
 } >"$tmp"

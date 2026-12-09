@@ -60,6 +60,7 @@ const payments = createPaymentService({
   fx,
   withdrawFeePct: config.WITHDRAW_FEE_PCT,
   instantWithdrawFeePct: config.WITHDRAW_INSTANT_FEE_PCT ?? null,
+  cryptoWithdrawFeePct: config.WITHDRAW_CRYPTO_FEE_PCT,
 });
 
 const app = await buildApp(

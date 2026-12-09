@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import QRCode from 'qrcode';
 import {
   couponBonusCents,
   PIX_KEY_TYPES,
   withdrawalFeeCents,
   type DepositView,
+  type PaymentMethod,
   type PaymentsInfo,
   type PixKeyType,
   type WithdrawalSpeed,
@@ -120,6 +121,8 @@ export function DepositDialog({ open, onClose, coupon = null }: { open: boolean;
   const { state: bonus } = useBonusState(open);
   const coupons = useCoupons(open);
   const [couponCode, setCouponCode] = useState<string | null>(null);
+  const [method, setMethod] = useState<PaymentMethod>('pix');
+  const [copiedAmount, setCopiedAmount] = useState(false);
 
   // Fresh form every time it opens, with the coupon picked in the bonus popup, if any.
   useEffect(() => {
@@ -128,8 +131,16 @@ export function DepositDialog({ open, onClose, coupon = null }: { open: boolean;
     setQr(null);
     setError(null);
     setCopied(false);
+    setCopiedAmount(false);
     setCouponCode(coupon);
+    setMethod('pix');
   }, [open, coupon]);
+  // Only crypto is on: start there.
+  useEffect(() => {
+    if (info && !info.enabled && info.crypto) setMethod('crypto');
+  }, [info]);
+  const isCrypto = method === 'crypto' && info?.crypto != null;
+  const available = info ? info.enabled || info.crypto != null : false;
 
   // A coupon picked in the popup: start at its minimum deposit (in dollars, like the field).
   const picked = coupon ? coupons?.coupons.find((c) => c.code === coupon) : undefined;
@@ -139,10 +150,12 @@ export function DepositDialog({ open, onClose, coupon = null }: { open: boolean;
     setAmount(centsToText(Math.max(info?.depositMinUsdCents ?? 0, picked.minDepositCents)));
   }, [open, picked, rate]);
 
+  // The QR carries the Pix code, or the wallet address for crypto.
+  const qrText = deposit?.pixCode ?? deposit?.crypto?.address ?? null;
   useEffect(() => {
-    if (!deposit?.pixCode) return;
-    void QRCode.toDataURL(deposit.pixCode, { margin: 1, width: 240 }).then(setQr, () => setQr(null));
-  }, [deposit?.pixCode]);
+    if (!qrText) return;
+    void QRCode.toDataURL(qrText, { margin: 1, width: 240 }).then(setQr, () => setQr(null));
+  }, [qrText]);
 
   // Wait for the payment; the server checks with the gateway on each poll.
   const waitingId = open && deposit?.status === 'pending' ? deposit.id : null;
@@ -169,6 +182,20 @@ export function DepositDialog({ open, onClose, coupon = null }: { open: boolean;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!info || cents === null) return;
+    if (isCrypto && info.crypto) {
+      if (cents < info.crypto.depositMinUsdCents) return setError(`O depósito mínimo é ${formatMoney(info.crypto.depositMinUsdCents)}.`);
+      if (cents > info.crypto.depositMaxUsdCents) return setError(`O depósito máximo é ${formatMoney(info.crypto.depositMaxUsdCents)}.`);
+      setBusy(true);
+      setError(null);
+      try {
+        setDeposit(await api.createDeposit(cents, undefined, couponCode, 'crypto'));
+      } catch (err) {
+        setError(errMsg(err, 'Não foi possível gerar o endereço de depósito.'));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (cents < info.depositMinUsdCents) {
       setError(`O depósito mínimo é ${formatMoney(info.depositMinUsdCents)}.`);
       return;
@@ -189,10 +216,18 @@ export function DepositDialog({ open, onClose, coupon = null }: { open: boolean;
   };
 
   const copy = () => {
-    if (!deposit?.pixCode) return;
-    void navigator.clipboard?.writeText(deposit.pixCode).then(() => {
+    const text = deposit?.pixCode ?? deposit?.crypto?.address;
+    if (!text) return;
+    void navigator.clipboard?.writeText(text).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+    });
+  };
+  const copyAmount = () => {
+    if (!deposit?.crypto) return;
+    void navigator.clipboard?.writeText(deposit.crypto.amount).then(() => {
+      setCopiedAmount(true);
+      setTimeout(() => setCopiedAmount(false), 2000);
     });
   };
 
@@ -218,30 +253,54 @@ export function DepositDialog({ open, onClose, coupon = null }: { open: boolean;
               </div>
             </div>
           </div>
-          <div>
-            <div className="mb-2 hidden text-[11px] font-semibold tracking-wide text-muted uppercase md:block">Pagamento local</div>
-            <button
-              type="button"
-              aria-pressed="true"
-              className="flex w-full items-center gap-3 rounded-card border border-up/60 bg-up/10 p-3 text-left shadow-[0_0_22px_-10px_var(--color-up)]"
-            >
-              <PixMark />
-              <span className="min-w-0">
-                <b className="block text-[14px]">Pix</b>
-                <span className="text-[11px] text-muted">Instantâneo<span className="hidden md:inline"> · 24h por dia</span></span>
-              </span>
-            </button>
+          <div className="flex flex-col gap-2">
+            {(!info || info.enabled) && (
+              <>
+                <div className="hidden text-[11px] font-semibold tracking-wide text-muted uppercase md:block">Pagamento local</div>
+                <MethodButton active={!isCrypto} disabled={!!deposit} onClick={() => setMethod('pix')} mark={<PixMark />} title="Pix">
+                  Instantâneo<span className="hidden md:inline"> · 24h por dia</span>
+                </MethodButton>
+              </>
+            )}
+            {info?.crypto && (
+              <>
+                <div className="mt-1 hidden text-[11px] font-semibold tracking-wide text-muted uppercase md:block">Cripto</div>
+                <MethodButton
+                  active={isCrypto}
+                  disabled={!!deposit}
+                  onClick={() => setMethod('crypto')}
+                  mark={<UsdtMark />}
+                  title={info.crypto.symbol}
+                  testId="method-crypto"
+                >
+                  Rede {info.crypto.network}
+                </MethodButton>
+              </>
+            )}
           </div>
           <ul className="mt-auto hidden flex-col gap-2 text-[12px] text-muted md:flex">
             <li className="flex gap-2">
               <Check /> Crédito em dólares na conta real
             </li>
-            <li className="flex gap-2">
-              <Check /> Cotação travada ao gerar o Pix
-            </li>
-            <li className="flex gap-2">
-              <Check /> Pague de uma conta no seu CPF
-            </li>
+            {isCrypto ? (
+              <>
+                <li className="flex gap-2">
+                  <Check /> 1 USDT = US$ 1, sem conversão
+                </li>
+                <li className="flex gap-2">
+                  <Check /> Crédito após a confirmação na rede
+                </li>
+              </>
+            ) : (
+              <>
+                <li className="flex gap-2">
+                  <Check /> Cotação travada ao gerar o Pix
+                </li>
+                <li className="flex gap-2">
+                  <Check /> Pague de uma conta no seu CPF
+                </li>
+              </>
+            )}
           </ul>
         </aside>
 
@@ -249,7 +308,7 @@ export function DepositDialog({ open, onClose, coupon = null }: { open: boolean;
         <section className="flex min-w-0 flex-col gap-4 p-4 md:p-5">
           {infoError && <FormMessage tone="error">{infoError}</FormMessage>}
           {!info && !infoError && <LoadingState label="Carregando…" />}
-          {info && !info.enabled && (
+          {info && !available && (
             <>
               <FormMessage tone="info">Depósitos ainda não estão disponíveis. Tente novamente mais tarde.</FormMessage>
               <div className="flex justify-end">
@@ -260,17 +319,19 @@ export function DepositDialog({ open, onClose, coupon = null }: { open: boolean;
             </>
           )}
 
-          {info?.enabled && (
+          {available && (
             <div className="flex items-center gap-2.5">
               <span className="grid size-6 place-items-center rounded-full bg-up text-[12px] font-bold text-white">{step}</span>
               <div className="leading-tight">
                 <div className="text-[11px] text-muted">Passo {step} de 2</div>
-                <div className="text-[14px] font-semibold">{step === 1 ? 'Pix · Brasil' : 'Pague o Pix'}</div>
+                <div className="text-[14px] font-semibold">
+                  {isCrypto ? (step === 1 ? 'USDT · TRC20' : 'Envie o USDT') : step === 1 ? 'Pix · Brasil' : 'Pague o Pix'}
+                </div>
               </div>
             </div>
           )}
 
-          {info?.enabled && !deposit && (
+          {info && available && !deposit && (
             <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
               <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
                 <Field
@@ -286,17 +347,23 @@ export function DepositDialog({ open, onClose, coupon = null }: { open: boolean;
                   </svg>
                 </span>
                 <div className="flex flex-col gap-1.5">
-                  <span className="text-sm font-medium text-text">Você paga (R$)</span>
+                  <span className="text-sm font-medium text-text">{isCrypto ? 'Você envia (aprox.)' : 'Você paga (R$)'}</span>
                   <div
                     className="flex items-center justify-between rounded-control border border-border bg-field/60 px-3 py-2.5 text-base sm:text-sm"
                     data-testid="fx-preview"
                   >
-                    <span className="tabular font-semibold">{brl !== null ? formatBrl(brl) : '—'}</span>
-                    <span className="text-[11px] font-semibold text-muted">BRL</span>
+                    <span className="tabular font-semibold">
+                      {isCrypto ? (cents !== null ? (cents / 100).toFixed(2) : '—') : brl !== null ? formatBrl(brl) : '—'}
+                    </span>
+                    <span className="text-[11px] font-semibold text-muted">{isCrypto ? 'USDT' : 'BRL'}</span>
                   </div>
                 </div>
               </div>
-              {info.depositRate ? (
+              {isCrypto && info.crypto ? (
+                <p className="-mt-2 text-xs text-muted">
+                  Mínimo {formatMoney(info.crypto.depositMinUsdCents)} · O valor exato em USDT aparece no próximo passo.
+                </p>
+              ) : info.depositRate ? (
                 <p className="-mt-2 text-xs text-muted">
                   Mínimo {formatMoney(info.depositMinUsdCents)} · Cotação: {formatFxRate(info.depositRate)}
                 </p>
@@ -326,7 +393,7 @@ export function DepositDialog({ open, onClose, coupon = null }: { open: boolean;
 
               <WelcomeBonusOffer state={bonus} />
               <CouponBox data={coupons} code={couponCode} onChange={setCouponCode} depositUsdCents={cents} />
-              {info.cpf ? (
+              {isCrypto ? null : info.cpf ? (
                 <p className="text-xs text-muted">CPF do pagador: {info.cpf}</p>
               ) : (
                 <Field
@@ -354,13 +421,75 @@ export function DepositDialog({ open, onClose, coupon = null }: { open: boolean;
               </div>
 
               {error && <FormMessage tone="error">{error}</FormMessage>}
-              <Button type="submit" variant="up" busy={busy} disabled={cents === null || !info.depositRate} className="w-full py-3 text-[15px]">
-                Gerar Pix
+              <Button
+                type="submit"
+                variant="up"
+                busy={busy}
+                disabled={cents === null || (!isCrypto && !info.depositRate)}
+                className="w-full py-3 text-[15px]"
+              >
+                {isCrypto ? 'Gerar endereço de depósito' : 'Gerar Pix'}
               </Button>
             </form>
           )}
 
-          {deposit && deposit.status === 'pending' && (
+          {deposit && deposit.status === 'pending' && deposit.crypto && (
+            <div className="flex flex-col items-center gap-3 text-center" data-testid="deposit-crypto">
+              <p className="text-sm">
+                Envie exatamente{' '}
+                <strong className="tabular">
+                  {deposit.crypto.amount} {deposit.crypto.symbol}
+                </strong>{' '}
+                na rede <strong>{deposit.crypto.network}</strong>:
+              </p>
+              <p className="-mt-2 text-xs text-muted">
+                Você recebe <strong className="tabular text-up">{formatMoney(deposit.usdCents)}</strong> na conta real
+              </p>
+              {qr ? (
+                <img src={qr} alt="QR Code do endereço" className="size-56 rounded-control bg-white p-2" />
+              ) : (
+                <div className="size-56 animate-pulse rounded-control bg-field" />
+              )}
+              <div className="w-full max-w-md">
+                <div className="mb-1 text-left text-xs text-muted">Endereço {deposit.crypto.symbol} ({deposit.crypto.network})</div>
+                <div className="flex gap-2">
+                  <input
+                    readOnly
+                    value={deposit.crypto.address}
+                    onFocus={(e) => e.target.select()}
+                    className="min-w-0 flex-1 truncate rounded-control border border-border bg-field px-3 py-2 text-xs"
+                    aria-label="Endereço de depósito"
+                  />
+                  <Button variant="secondary" onClick={copy}>
+                    {copied ? 'Copiado!' : 'Copiar'}
+                  </Button>
+                </div>
+                <div className="mt-2 mb-1 text-left text-xs text-muted">Valor</div>
+                <div className="flex gap-2">
+                  <input
+                    readOnly
+                    value={deposit.crypto.amount}
+                    onFocus={(e) => e.target.select()}
+                    className="min-w-0 flex-1 rounded-control border border-border bg-field px-3 py-2 text-xs"
+                    aria-label="Valor em USDT"
+                  />
+                  <Button variant="secondary" onClick={copyAmount}>
+                    {copiedAmount ? 'Copiado!' : 'Copiar'}
+                  </Button>
+                </div>
+              </div>
+              <FormMessage tone="info">
+                Envie somente {deposit.crypto.symbol} pela rede {deposit.crypto.network}. Outra moeda ou rede pode fazer o valor se perder.
+                Se enviar menos que o valor, o crédito fica em análise.
+              </FormMessage>
+              <p className="flex items-center gap-2 text-xs text-muted" role="status">
+                <span className="size-2 animate-pulse rounded-full bg-warn" /> Aguardando a transferência… o crédito entra após a confirmação
+                na rede.
+              </p>
+            </div>
+          )}
+
+          {deposit && deposit.status === 'pending' && !deposit.crypto && (
             <div className="flex flex-col items-center gap-3 text-center" data-testid="deposit-pix">
               <p className="text-sm">
                 Pague <strong className="tabular">{formatBrl(deposit.amountCents)}</strong> pelo app do seu banco:
@@ -397,7 +526,9 @@ export function DepositDialog({ open, onClose, coupon = null }: { open: boolean;
           {deposit && deposit.status === 'paid' && (
             <>
               <FormMessage tone="success">
-                Depósito de {formatBrl(deposit.amountCents)} confirmado! {formatMoney(deposit.usdCents)} já estão na sua conta real.
+                {deposit.method === 'crypto'
+                  ? `Depósito em USDT confirmado! ${formatMoney(deposit.usdCents)} já estão na sua conta real.`
+                  : `Depósito de ${formatBrl(deposit.amountCents)} confirmado! ${formatMoney(deposit.usdCents)} já estão na sua conta real.`}
               </FormMessage>
               <div className="flex justify-end">
                 <Button onClick={onClose}>Começar a negociar</Button>
@@ -408,7 +539,8 @@ export function DepositDialog({ open, onClose, coupon = null }: { open: boolean;
           {deposit && (deposit.status === 'expired' || deposit.status === 'failed') && (
             <>
               <FormMessage tone="error">
-                Este Pix {deposit.status === 'expired' ? 'expirou' : 'não foi concluído'}. Gere um novo para depositar.
+                {deposit.method === 'crypto' ? 'Este depósito' : 'Este Pix'} {deposit.status === 'expired' ? 'expirou' : 'não foi concluído'}. Gere
+                um novo para depositar.
               </FormMessage>
               <div className="flex justify-end">
                 <Button onClick={() => setDeposit(null)}>Gerar outro</Button>
@@ -430,6 +562,51 @@ function PixMark() {
         <path d="M12 7.2 16.8 12 12 16.8 7.2 12z" />
       </svg>
     </span>
+  );
+}
+
+/** A plain round mark for USDT (not the official logo). */
+function UsdtMark() {
+  return (
+    <span className="grid size-9 shrink-0 place-items-center rounded-control bg-[#26a17b]/15 text-[13px] font-black text-[#26a17b]">₮</span>
+  );
+}
+
+function MethodButton({
+  active,
+  disabled,
+  onClick,
+  mark,
+  title,
+  testId,
+  children,
+}: {
+  active: boolean;
+  disabled?: boolean;
+  onClick(): void;
+  mark: ReactNode;
+  title: string;
+  testId?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      disabled={disabled && !active}
+      onClick={onClick}
+      data-testid={testId}
+      className={cx(
+        'flex w-full items-center gap-3 rounded-card border p-3 text-left transition-colors disabled:opacity-50',
+        active ? 'border-up/60 bg-up/10 shadow-[0_0_22px_-10px_var(--color-up)]' : 'border-white/8 bg-white/[0.02] hover:border-white/20',
+      )}
+    >
+      {mark}
+      <span className="min-w-0">
+        <b className="block text-[14px]">{title}</b>
+        <span className="text-[11px] text-muted">{children}</span>
+      </span>
+    </button>
   );
 }
 
@@ -462,9 +639,13 @@ export function WithdrawDialog({ open, onClose }: { open: boolean; onClose(): vo
   const [keyType, setKeyType] = useState<PixKeyType>('CPF');
   const [key, setKey] = useState('');
   const [speed, setSpeed] = useState<WithdrawalSpeed>('standard');
+  const [method, setMethod] = useState<PaymentMethod>('pix');
+  const [address, setAddress] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ usd: number; fee: number; brl: number; speed: WithdrawalSpeed; sent: boolean } | null>(null);
+  const [done, setDone] = useState<{ usd: number; fee: number; brl: number; speed: WithdrawalSpeed; sent: boolean; crypto: boolean } | null>(
+    null,
+  );
   const { state: bonus } = useBonusState(open);
 
   useEffect(() => {
@@ -473,8 +654,16 @@ export function WithdrawDialog({ open, onClose }: { open: boolean; onClose(): vo
     setError(null);
     setAmount('');
     setKey('');
+    setAddress('');
     setSpeed('standard');
+    setMethod('pix');
   }, [open]);
+  const cryptoOn = info?.crypto?.withdrawals === true;
+  useEffect(() => {
+    if (info && !info.enabled && info.crypto?.withdrawals) setMethod('crypto');
+  }, [info]);
+  const isCrypto = method === 'crypto' && cryptoOn;
+  const available = info ? info.enabled || cryptoOn : false;
 
   const hide = useHideBalances();
   const realBalance = accounts.status === 'ready' ? (accounts.data.find((a) => a.account === 'real')?.balanceCents ?? 0) : null;
@@ -482,7 +671,7 @@ export function WithdrawDialog({ open, onClose }: { open: boolean; onClose(): vo
   // Same rule as the server: the fee comes out of the amount asked, the Pix carries the rest.
   const instantPct = info?.instantWithdrawFeePct ?? null;
   const chosen: WithdrawalSpeed = speed === 'instant' && instantPct !== null ? 'instant' : 'standard';
-  const feePct = info ? (chosen === 'instant' ? (instantPct ?? 0) : info.withdrawFeePct) : 0;
+  const feePct = info ? (isCrypto ? (info.crypto?.withdrawFeePct ?? 0) : chosen === 'instant' ? (instantPct ?? 0) : info.withdrawFeePct) : 0;
   const fee = cents !== null && info ? withdrawalFeeCents(cents, feePct) : null;
   const net = cents !== null && fee !== null ? cents - fee : null;
 
@@ -494,13 +683,18 @@ export function WithdrawDialog({ open, onClose }: { open: boolean; onClose(): vo
     setBusy(true);
     setError(null);
     try {
-      const w = await api.createWithdrawal({ amountCents: cents, pixKeyType: keyType, pixKey: key, speed: chosen });
+      const w = await api.createWithdrawal(
+        isCrypto
+          ? { amountCents: cents, method: 'crypto', cryptoAddress: address.trim() }
+          : { amountCents: cents, pixKeyType: keyType, pixKey: key, speed: chosen },
+      );
       setDone({
         usd: w.amountCents,
         fee: w.feeCents,
         brl: w.pixAmountCents,
         speed: w.speed,
         sent: w.status !== 'requested' && w.status !== 'approved',
+        crypto: w.method === 'crypto',
       });
       void refreshWallet();
     } catch (err) {
@@ -511,15 +705,41 @@ export function WithdrawDialog({ open, onClose }: { open: boolean; onClose(): vo
   };
 
   return (
-    <Dialog open={open} title="Sacar via Pix" onClose={onClose}>
+    <Dialog open={open} title={cryptoOn ? 'Sacar' : 'Sacar via Pix'} onClose={onClose}>
       {infoError && <FormMessage tone="error">{infoError}</FormMessage>}
       {!info && !infoError && <LoadingState label="Carregando…" />}
-      {info && !info.enabled && <FormMessage tone="info">Saques ainda não estão disponíveis. Tente novamente mais tarde.</FormMessage>}
+      {info && !available && <FormMessage tone="info">Saques ainda não estão disponíveis. Tente novamente mais tarde.</FormMessage>}
 
-      {info?.enabled && info.kycStatus !== 'approved' && <KycGate info={info} onClose={onClose} />}
-      {info?.enabled && info.kycStatus === 'approved' && done === null && (
+      {info && available && info.kycStatus !== 'approved' && <KycGate info={info} onClose={onClose} />}
+      {info && available && info.kycStatus === 'approved' && done === null && (
         <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
           <BonusWithdrawNotice state={bonus} />
+          {cryptoOn && info.enabled && (
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Forma de saque">
+              {(
+                [
+                  ['pix', 'Pix', 'Em reais, na sua conta'],
+                  ['crypto', `${info.crypto!.symbol} (${info.crypto!.network})`, 'Na sua carteira cripto'],
+                ] as const
+              ).map(([value, title, line]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={method === value}
+                  data-testid={`withdraw-method-${value}`}
+                  onClick={() => setMethod(value)}
+                  className={cx(
+                    'rounded-control border px-3 py-2 text-left',
+                    method === value ? 'border-brand bg-brand/10' : 'border-border hover:border-muted',
+                  )}
+                >
+                  <div className={cx('text-sm font-semibold', method === value && 'text-brand')}>{title}</div>
+                  <div className="text-xs text-muted">{line}</div>
+                </button>
+              ))}
+            </div>
+          )}
           <div className="rounded-control border border-border bg-field px-3 py-2">
             <div className="text-xs text-muted">Disponível na conta real</div>
             <div className="tabular text-lg font-bold text-up">{realBalance === null ? '—' : hide.money(realBalance)}</div>
@@ -539,7 +759,7 @@ export function WithdrawDialog({ open, onClose }: { open: boolean; onClose(): vo
               </Button>
             )}
           </div>
-          {instantPct !== null && (
+          {instantPct !== null && !isCrypto && (
             <div className="flex flex-col gap-1.5">
               <span className="text-sm font-medium">Tipo de saque</span>
               <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Tipo de saque">
@@ -581,6 +801,28 @@ export function WithdrawDialog({ open, onClose }: { open: boolean; onClose(): vo
               </div>
             </div>
           )}
+          {isCrypto ? (
+            <>
+              <div className="rounded-control border border-border bg-field px-3 py-2" data-testid="crypto-preview">
+                <div className="text-xs text-muted">Você recebe na carteira</div>
+                <div className="tabular text-lg font-bold text-up">{net !== null ? `${(net / 100).toFixed(2)} USDT` : '—'}</div>
+                <div className="text-xs text-muted">1 USDT = US$ 1 · a rede pode descontar uma pequena taxa</div>
+              </div>
+              <Field
+                label={`Endereço ${info.crypto!.symbol} (${info.crypto!.network})`}
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="T..."
+                autoComplete="off"
+                hint="Confira com cuidado: envio para endereço errado não pode ser desfeito."
+              />
+              <p className="text-xs text-muted">
+                O valor sai do saldo agora e o saque passa por análise antes de ser enviado. Use somente um endereço da rede{' '}
+                {info.crypto!.network}.
+              </p>
+            </>
+          ) : (
+            <>
           <ConversionBox
             rate={info.withdrawRate}
             label="Você recebe via Pix"
@@ -618,12 +860,18 @@ export function WithdrawDialog({ open, onClose }: { open: boolean; onClose(): vo
               ? 'O valor sai do saldo agora e o Pix é enviado na hora, sem análise. Use uma chave em seu nome.'
               : 'O valor sai do saldo agora e o saque passa por análise; você recebe em até 3 dias úteis. Use uma chave em seu nome.'}
           </p>
+            </>
+          )}
           {error && <FormMessage tone="error">{error}</FormMessage>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={onClose}>
               Cancelar
             </Button>
-            <Button type="submit" busy={busy} disabled={cents === null || key.trim() === '' || !info.withdrawRate}>
+            <Button
+              type="submit"
+              busy={busy}
+              disabled={cents === null || (isCrypto ? address.trim() === '' : key.trim() === '' || !info.withdrawRate)}
+            >
               Pedir saque
             </Button>
           </div>
@@ -634,8 +882,11 @@ export function WithdrawDialog({ open, onClose }: { open: boolean; onClose(): vo
         <>
           <FormMessage tone="success">
             Pedido de saque de {formatMoney(done.usd)}
-            {done.fee > 0 ? ` (taxa de ${formatMoney(done.fee)})` : ''}: você recebe {formatBrl(done.brl)} via Pix.{' '}
-            {done.speed === 'instant' && done.sent
+            {done.fee > 0 ? ` (taxa de ${formatMoney(done.fee)})` : ''}:{' '}
+            {done.crypto ? `você recebe ${(done.brl / 100).toFixed(2)} USDT na sua carteira.` : `você recebe ${formatBrl(done.brl)} via Pix.`}{' '}
+            {done.crypto
+              ? 'Ele está em análise e você acompanha o andamento na Carteira.'
+              : done.speed === 'instant' && done.sent
               ? 'O Pix já foi enviado; você acompanha o andamento na Carteira.'
               : done.speed === 'instant'
                 ? 'Estamos concluindo o envio; você acompanha o andamento na Carteira.'
@@ -683,9 +934,10 @@ export function PaymentsHistory() {
         ...data.deposits.map((d) => ({
           id: d.id,
           at: d.createdAt,
-          kind: 'Depósito Pix',
+          kind: d.method === 'crypto' ? 'Depósito USDT' : 'Depósito Pix',
           cents: d.usdCents,
           brl: d.amountCents,
+          crypto: d.method === 'crypto',
           status: d.status,
           label: DEPOSIT_STATUS_LABEL[d.status],
           note: null as string | null,
@@ -694,9 +946,13 @@ export function PaymentsHistory() {
         ...data.withdrawals.map((w) => ({
           id: w.id,
           at: w.createdAt,
-          kind: `Saque Pix${w.speed === 'instant' ? ' automático' : ''} (${PIX_KEY_LABEL[w.pixKeyType]})`,
+          kind:
+            w.method === 'crypto'
+              ? `Saque ${w.cryptoAsset ?? 'cripto'}`
+              : `Saque Pix${w.speed === 'instant' ? ' automático' : ''}${w.pixKeyType ? ` (${PIX_KEY_LABEL[w.pixKeyType]})` : ''}`,
           cents: -w.amountCents,
           brl: w.pixAmountCents,
+          crypto: w.method === 'crypto',
           status: w.status,
           label: WITHDRAWAL_STATUS_LABEL[w.status],
           note: w.note,
@@ -730,7 +986,7 @@ export function PaymentsHistory() {
               <div className="min-w-0">
                 <div className="font-medium">{r.kind}</div>
                 <div className="text-xs text-muted">
-                  {formatDateTime(r.at)} · {formatBrl(r.brl)}
+                  {formatDateTime(r.at)} · {r.crypto ? `${(r.brl / 100).toFixed(2)} USDT` : formatBrl(r.brl)}
                   {r.note ? ` — ${r.note}` : ''}
                 </div>
               </div>
@@ -800,7 +1056,7 @@ function CancelWithdrawalDialog({
         <div className="flex flex-col gap-3 text-sm">
           <p>
             Cancelar o saque de <strong className="tabular">{formatMoney(withdrawal.amountCents)}</strong> (
-            {formatBrl(withdrawal.pixAmountCents)} via Pix)? O valor total, taxa incluída, volta para o saldo da sua conta real.
+            {withdrawal.method === 'crypto' ? `${(withdrawal.pixAmountCents / 100).toFixed(2)} USDT` : `${formatBrl(withdrawal.pixAmountCents)} via Pix`})? O valor total, taxa incluída, volta para o saldo da sua conta real.
           </p>
           {error && <FormMessage tone="error">{error}</FormMessage>}
           <div className="flex justify-end gap-2">

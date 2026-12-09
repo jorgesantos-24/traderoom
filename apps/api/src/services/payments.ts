@@ -1,7 +1,9 @@
 import type pg from 'pg';
 import {
+  CRYPTO_ASSET,
   ErrorCode,
   isValidCpf,
+  isValidTronAddress,
   normalizePixKey,
   withdrawalFeeCents,
   onlyDigits,
@@ -14,6 +16,7 @@ import {
   type DepositView,
   type LedgerKind,
   type Page,
+  type PaymentMethod,
   type PaymentsInfo,
   type PixKeyType,
   type WithdrawalStatus,
@@ -24,7 +27,16 @@ import { decodeCursor, encodeCursor } from '../lib/cursor.js';
 import { inTransaction } from '../lib/db.js';
 import { AppError } from '../lib/errors.js';
 import { brlToUsdCents, FxUnavailableError, usdToBrlCents, type FxService } from '../lib/fx.js';
-import { GatewayError, type ChargeState, type GatewayName, type Headers, type PaymentGateway, type PayoutState } from '../lib/gateway.js';
+import {
+  GatewayError,
+  type ChargeState,
+  type CryptoGateway,
+  type GatewayName,
+  type GatewayStatusSource,
+  type Headers,
+  type PaymentGateway,
+  type PayoutState,
+} from '../lib/gateway.js';
 import { isoUs } from './orders.js';
 import { rewardDeposit, voidDepositReward } from './referrals.js';
 import { assertNoActiveBonus, forfeitDepositBonus, grantWelcomeBonus } from './bonus.js';
@@ -71,6 +83,14 @@ export interface PaymentServiceDeps {
   instantWithdrawFeePct?: number | null;
   /** Throws unless the user passed identity verification (KYC). Checked on withdrawals only. Omitted = no check. */
   requireKyc?: (userId: string) => Promise<void>;
+  /** Crypto deposits/withdrawals (NOWPayments); null/omitted = off. */
+  crypto?: CryptoGateway | null;
+  /** Where the crypto gateway posts status changes; null in development. */
+  cryptoPostbackUrl?: string | null;
+  /** Crypto withdrawals can be sent (the gateway login is configured). */
+  cryptoWithdrawals?: boolean;
+  /** Broker fee on a crypto withdrawal, in percent. Defaults to withdrawFeePct. */
+  cryptoWithdrawFeePct?: number;
 }
 
 export interface PaymentService {
@@ -101,6 +121,10 @@ export interface PaymentService {
 }
 
 const disabled = () => new AppError(503, ErrorCode.Unavailable, 'Depósitos e saques ainda não estão disponíveis.');
+const cryptoDisabled = () => new AppError(503, ErrorCode.Unavailable, 'Depósitos e saques em cripto ainda não estão disponíveis.');
+const CRYPTO_LABEL = `${CRYPTO_ASSET.symbol} (${CRYPTO_ASSET.network})`;
+/** USD cents as a coin amount worth US$ 1 (USDT), e.g. 9800 → "98.00". */
+const usdtAmount = (c: number) => (c / 100).toFixed(2);
 const gatewayFailed = (what: string) =>
   new AppError(502, ErrorCode.Unavailable, `Não foi possível ${what} agora. Tente novamente em instantes.`);
 const fmt = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -123,16 +147,24 @@ interface DepositRow {
   created_at: string;
   paid_at: string | null;
   coupon_id: number | null;
+  method: PaymentMethod;
+  pay_address: string | null;
+  pay_amount: string | null;
 }
 const DEPOSIT_COLS = `id, user_id, amount_cents, status, provider, provider_id, pix_code, ${isoUs('expires_at')} as expires_at, credited_cents, fx_rate,
-  ${isoUs('created_at')} as created_at, ${isoUs('paid_at')} as paid_at, coupon_id`;
+  ${isoUs('created_at')} as created_at, ${isoUs('paid_at')} as paid_at, coupon_id, method, pay_address, pay_amount`;
 const toDeposit = (r: DepositRow): DepositView => ({
   id: r.id,
+  method: r.method,
   amountCents: Number(r.amount_cents),
   usdCents: r.credited_cents !== null ? Number(r.credited_cents) : brlToUsdCents(Number(r.amount_cents), Number(r.fx_rate)),
   fxRate: Number(r.fx_rate),
   status: r.status,
   pixCode: r.status === 'pending' ? r.pix_code : null,
+  crypto:
+    r.method === 'crypto' && r.status === 'pending' && r.pay_address && r.pay_amount
+      ? { address: r.pay_address, amount: r.pay_amount, symbol: CRYPTO_ASSET.symbol, network: CRYPTO_ASSET.network }
+      : null,
   expiresAt: r.expires_at,
   createdAt: r.created_at,
   paidAt: r.paid_at,
@@ -154,8 +186,11 @@ interface WithdrawalRow {
   pix_amount_cents: string;
   fee_cents: string;
   fx_rate: string;
-  pix_key: string;
-  pix_key_type: PixKeyType;
+  pix_key: string | null;
+  pix_key_type: PixKeyType | null;
+  method: PaymentMethod;
+  crypto_address: string | null;
+  crypto_currency: string | null;
   speed: WithdrawalSpeed;
   status: WithdrawalStatus;
   cancelable: boolean;
@@ -170,7 +205,7 @@ interface WithdrawalRow {
   name?: string;
   cpf?: string | null;
 }
-const W_COLS = `w.id, w.user_id, w.amount_cents, w.fee_cents, w.pix_amount_cents, w.fx_rate, w.pix_key, w.pix_key_type, w.speed, w.status, w.provider, w.provider_id, w.provider_status, w.note,
+const W_COLS = `w.id, w.user_id, w.amount_cents, w.fee_cents, w.pix_amount_cents, w.fx_rate, w.pix_key, w.pix_key_type, w.method, w.crypto_address, w.crypto_currency, w.speed, w.status, w.provider, w.provider_id, w.provider_status, w.note,
   w.last_error, ${isoUs('w.created_at')} as created_at, ${isoUs('w.completed_at')} as completed_at, coalesce(${REFUSABLE('w')}, false) as cancelable`;
 const toWithdrawal = (r: WithdrawalRow): WithdrawalView => ({
   id: r.id,
@@ -179,8 +214,11 @@ const toWithdrawal = (r: WithdrawalRow): WithdrawalView => ({
   pixAmountCents: Number(r.pix_amount_cents),
   fxRate: Number(r.fx_rate),
   speed: r.speed,
+  method: r.method,
   pixKeyType: r.pix_key_type,
   pixKey: r.pix_key,
+  cryptoAddress: r.crypto_address,
+  cryptoAsset: r.method === 'crypto' ? CRYPTO_LABEL : null,
   status: r.status,
   cancelable: r.cancelable,
   note: r.note,
@@ -224,12 +262,21 @@ async function moveReal(
 
 export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
   const { pool, gateway } = deps;
-  const gateways = [...(gateway ? [gateway] : []), ...(deps.previousGateways ?? []).filter((g) => g.name !== gateway?.name)];
+  const crypto = deps.crypto ?? null;
+  const gateways: GatewayStatusSource[] = [
+    ...(gateway ? [gateway] : []),
+    ...(deps.previousGateways ?? []).filter((g) => g.name !== gateway?.name),
+    ...(crypto ? [crypto] : []),
+  ];
   /** Only the gateway that holds a transaction is asked about it. */
-  const holder = (provider: string | null): PaymentGateway | null => gateways.find((g) => g.name === provider) ?? null;
+  const holder = (provider: string | null): GatewayStatusSource | null => gateways.find((g) => g.name === provider) ?? null;
+  const cryptoFeePct = deps.cryptoWithdrawFeePct ?? deps.withdrawFeePct ?? 0;
+  const cryptoWithdrawals = crypto !== null && (deps.cryptoWithdrawals ?? false);
   const limits = deps.limits ?? DEFAULT_PAYMENT_LIMITS;
   const feePct = deps.withdrawFeePct ?? 0;
   const instantFeePct = deps.instantWithdrawFeePct ?? null;
+  /** Crypto deposits are measured in dollars; the Pix maximum, converted at a nominal R$ 5 per dollar. */
+  const cryptoMaxUsdCents = Math.floor(limits.depositMaxCents / 5);
 
   async function depositById(db: pg.Pool | pg.PoolClient, id: string, lock = false): Promise<DepositRow | null> {
     const { rows } = await db.query<DepositRow>(`select ${DEPOSIT_COLS} from deposits where id = $1${lock ? ' for update' : ''}`, [id]);
@@ -269,11 +316,11 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
    * null = an instant one (already approved when made). Gateway errors are stored in last_error and rethrown.
    */
   async function sendPayout(id: string, adminId: string | null): Promise<void> {
-    if (!gateway) throw disabled();
     const w = await inTransaction(pool, async (c) => {
       const { rows } = await c.query<WithdrawalRow>(`select ${W_COLS} from withdrawals w where w.id = $1 for update`, [id]);
       const row = rows[0];
       if (!row) throw new AppError(404, ErrorCode.NotFound, 'Saque não encontrado.');
+      if (row.method === 'crypto' ? !cryptoWithdrawals : !gateway) throw row.method === 'crypto' ? cryptoDisabled() : disabled();
       // 'approved' without a gateway id = an earlier send failed; sending again is safe (same Idempotency-Key).
       if (!(row.status === 'requested' || (row.status === 'approved' && !row.provider_id))) {
         throw new AppError(409, ErrorCode.Conflict, 'Este saque já foi processado.');
@@ -295,20 +342,31 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
     });
 
     try {
-      const payout = await gateway.createPayout({
-        externalId: w.id,
-        amountCents: Number(w.pix_amount_cents),
-        pixKey: w.pix_key,
-        pixKeyType: w.pix_key_type,
-        description: `Saque ${w.id.slice(0, 8)}`,
-        postbackUrl: deps.postbackUrl,
-      });
+      const via: GatewayStatusSource = w.method === 'crypto' ? crypto! : gateway!;
+      const payout =
+        w.method === 'crypto'
+          ? await crypto!.createCryptoPayout({
+              externalId: w.id,
+              address: w.crypto_address!,
+              currency: w.crypto_currency!,
+              amount: usdtAmount(Number(w.pix_amount_cents)),
+              description: `Saque ${w.id.slice(0, 8)}`,
+              postbackUrl: deps.cryptoPostbackUrl ?? null,
+            })
+          : await gateway!.createPayout({
+              externalId: w.id,
+              amountCents: Number(w.pix_amount_cents),
+              pixKey: w.pix_key!,
+              pixKeyType: w.pix_key_type!,
+              description: `Saque ${w.id.slice(0, 8)}`,
+              postbackUrl: deps.postbackUrl,
+            });
       await pool.query(
         `update withdrawals set status = 'processing', provider = $4, provider_id = $2, provider_status = $3, last_error = null, updated_at = now()
             where id = $1 and status = 'approved'`,
-        [id, payout.providerId, payout.status, gateway.name],
+        [id, payout.providerId, payout.status, via.name],
       );
-      await service.applyPayoutState(payout);
+      await service.applyPayoutState(payout, via.name);
     } catch (err) {
       await pool.query('update withdrawals set last_error = $2, updated_at = now() where id = $1', [
         id,
@@ -338,6 +396,99 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
     return row;
   }
 
+  /** A crypto deposit: the gateway gives an address and an amount of USDT worth `usdCents`. */
+  async function createCryptoDeposit(userId: string, usdCents: number, couponCode: string | undefined): Promise<DepositView> {
+    if (!crypto) throw cryptoDisabled();
+    if (usdCents < limits.depositMinUsdCents) {
+      throw new AppError(400, ErrorCode.ValidationFailed, `usdCents: o depósito mínimo é ${fmtUsd(limits.depositMinUsdCents)}.`);
+    }
+    if (usdCents > cryptoMaxUsdCents) {
+      throw new AppError(400, ErrorCode.ValidationFailed, `usdCents: o depósito máximo é ${fmtUsd(cryptoMaxUsdCents)}.`);
+    }
+    const id = await inTransaction(pool, async (c) => {
+      const u = await c.query('select 1 from users where id = $1 for update', [userId]);
+      if (!u.rowCount) throw new AppError(401, ErrorCode.Unauthorized, 'Sessão inválida ou expirada.');
+      const pending = await c.query<{ n: string }>(
+        `select count(*) as n from deposits where user_id = $1 and status = 'pending' and created_at > now() - interval '1 hour'`,
+        [userId],
+      );
+      if (Number(pending.rows[0]?.n) >= limits.maxPendingDeposits) {
+        throw new AppError(429, ErrorCode.RateLimited, 'Você já tem depósitos aguardando pagamento. Pague um deles ou aguarde expirar.');
+      }
+      const couponId = couponCode ? await checkCoupon(c, userId, couponCode, usdCents) : null;
+      // Dollars in amount_cents at fx_rate 1: credited 1:1 once paid.
+      const ins = await c.query<{ id: string }>(
+        `insert into deposits (user_id, amount_cents, fx_rate, coupon_id, method, pay_currency) values ($1, $2, 1, $3, 'crypto', $4) returning id`,
+        [userId, usdCents, couponId, CRYPTO_ASSET.ticker],
+      );
+      return ins.rows[0]!.id;
+    });
+    try {
+      const charge = await crypto.createCryptoCharge({
+        externalId: id,
+        usdCents,
+        payCurrency: CRYPTO_ASSET.ticker,
+        postbackUrl: deps.cryptoPostbackUrl ?? null,
+      });
+      await pool.query(
+        `update deposits set provider = $2, provider_id = $3, pay_address = $4, pay_amount = $5, expires_at = $6, provider_status = $7,
+                updated_at = now() where id = $1`,
+        [id, crypto.name, charge.providerId, charge.payAddress, charge.payAmount, charge.expiresAt, charge.status],
+      );
+    } catch (err) {
+      await pool.query(`update deposits set status = 'failed', provider_status = $2, updated_at = now() where id = $1`, [
+        id,
+        err instanceof Error ? err.message.slice(0, 200) : 'erro',
+      ]);
+      throw gatewayFailed('gerar o endereço de depósito');
+    }
+    return toDeposit((await depositById(pool, id))!);
+  }
+
+  /** A crypto withdrawal: always reviewed by an admin, sent in USDT 1:1 with the dollars after the fee. */
+  async function requestCryptoWithdrawal(userId: string, amountCents: number, rawAddress: string): Promise<WithdrawalView> {
+    if (!cryptoWithdrawals) throw cryptoDisabled();
+    await deps.requireKyc?.(userId);
+    if (amountCents < limits.withdrawMinCents) {
+      throw new AppError(400, ErrorCode.ValidationFailed, `amountCents: o saque mínimo é ${fmtUsd(limits.withdrawMinCents)}.`);
+    }
+    const address = rawAddress.trim();
+    if (!isValidTronAddress(address)) {
+      throw new AppError(400, ErrorCode.ValidationFailed, 'cryptoAddress: endereço USDT (TRC20) inválido.');
+    }
+    const fee = withdrawalFeeCents(amountCents, cryptoFeePct);
+    const sendCents = amountCents - fee;
+    const id = await inTransaction(pool, async (c) => {
+      await c.query(`select 1 from accounts where user_id = $1 and kind = 'real' for update`, [userId]);
+      await assertNoActiveBonus(c, userId);
+      const open = await c.query<{ n: string }>(
+        `select count(*) as n from withdrawals where user_id = $1 and status in ('requested', 'approved', 'processing')`,
+        [userId],
+      );
+      if (Number(open.rows[0]?.n) >= limits.maxOpenWithdrawals) {
+        throw new AppError(429, ErrorCode.RateLimited, 'Você já tem saques em andamento. Aguarde a conclusão para pedir outro.');
+      }
+      const ins = await c.query<{ id: string }>(
+        `insert into withdrawals (user_id, amount_cents, fee_cents, pix_amount_cents, fx_rate, method, crypto_address, crypto_currency, speed, status)
+         values ($1, $2, $3, $4, 1, 'crypto', $5, $6, 'standard', 'requested') returning id`,
+        [userId, amountCents, fee, sendCents, address, CRYPTO_ASSET.ticker],
+      );
+      const wid = ins.rows[0]!.id;
+      await moveReal(
+        c,
+        userId,
+        -amountCents,
+        'withdrawal',
+        fee > 0
+          ? `Saque cripto: ${usdtAmount(sendCents)} ${CRYPTO_LABEL} + taxa de saque ${fmtUsd(fee)}`
+          : `Saque cripto: ${usdtAmount(sendCents)} ${CRYPTO_LABEL}`,
+        { withdrawalId: wid },
+      );
+      return wid;
+    });
+    return toWithdrawal((await pool.query<WithdrawalRow>(`select ${W_COLS} from withdrawals w where w.id = $1`, [id])).rows[0]!);
+  }
+
   const service: PaymentService = {
     async info(userId) {
       const { rows } = await pool.query<{ cpf: string | null; kyc_status: KycStatus }>('select cpf, kyc_status from users where id = $1', [
@@ -360,10 +511,21 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
         instantWithdrawFeePct: instantFeePct,
         depositRate: quote?.depositRate ?? null,
         withdrawRate: quote?.withdrawRate ?? null,
+        crypto: crypto
+          ? {
+              symbol: CRYPTO_ASSET.symbol,
+              network: CRYPTO_ASSET.network,
+              depositMinUsdCents: limits.depositMinUsdCents,
+              depositMaxUsdCents: cryptoMaxUsdCents,
+              withdrawals: cryptoWithdrawals,
+              withdrawFeePct: cryptoFeePct,
+            }
+          : null,
       };
     },
 
     async createDeposit(userId, input) {
+      if (input.method === 'crypto') return createCryptoDeposit(userId, input.usdCents!, input.couponCode);
       if (!gateway) throw disabled();
       // Deposits need no KYC; only withdrawals do.
       // Typed in dollars (current screens): the Pix is that much in reais at the quote of the moment, rounded up to
@@ -463,11 +625,14 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
     },
 
     async requestWithdrawal(userId, input) {
+      if (input.method === 'crypto') return requestCryptoWithdrawal(userId, input.amountCents, input.cryptoAddress ?? '');
       if (!gateway) throw disabled();
       await deps.requireKyc?.(userId);
       if (input.amountCents < limits.withdrawMinCents) {
         throw new AppError(400, ErrorCode.ValidationFailed, `amountCents: o saque mínimo é ${fmtUsd(limits.withdrawMinCents)}.`);
       }
+      if (!input.pixKeyType || !input.pixKey) throw new AppError(400, ErrorCode.ValidationFailed, 'pixKey: informe a chave Pix.');
+      const pixKeyType = input.pixKeyType;
       const speed: WithdrawalSpeed = input.speed ?? 'standard';
       if (speed === 'instant' && instantFeePct === null) {
         throw new AppError(400, ErrorCode.ValidationFailed, 'speed: saque automático indisponível no momento.');
@@ -476,7 +641,7 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
       // The client is debited the full amount; the broker keeps the fee and the Pix carries the rest.
       const fee = withdrawalFeeCents(input.amountCents, speed === 'instant' ? (instantFeePct ?? 0) : feePct);
       const pixCents = usdToBrlCents(input.amountCents - fee, rate);
-      const key = normalizePixKey(input.pixKeyType, input.pixKey);
+      const key = normalizePixKey(pixKeyType, input.pixKey);
       if (!key) throw new AppError(400, ErrorCode.ValidationFailed, 'pixKey: chave Pix inválida para o tipo escolhido.');
 
       const id = await inTransaction(pool, async (c) => {
@@ -494,7 +659,7 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
           `insert into withdrawals (user_id, amount_cents, fee_cents, pix_amount_cents, fx_rate, pix_key, pix_key_type, speed, status)
            values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
           // Instant: no review, it is approved as it is made.
-          [userId, input.amountCents, fee, pixCents, rate, key, input.pixKeyType, speed, speed === 'instant' ? 'approved' : 'requested'],
+          [userId, input.amountCents, fee, pixCents, rate, key, pixKeyType, speed, speed === 'instant' ? 'approved' : 'requested'],
         );
         const wid = ins.rows[0]!.id;
         await moveReal(
@@ -503,8 +668,8 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
           -input.amountCents,
           'withdrawal',
           fee > 0
-            ? `Saque Pix${speed === 'instant' ? ' automático' : ''} (${input.pixKeyType}): ${fmt(pixCents)} = ${fmtUsd(input.amountCents - fee)} (US$ 1 = ${fmtRate(rate)}) + taxa de saque ${fmtUsd(fee)}`
-            : `Saque Pix (${input.pixKeyType}): ${fmt(pixCents)} (US$ 1 = ${fmtRate(rate)})`,
+            ? `Saque Pix${speed === 'instant' ? ' automático' : ''} (${pixKeyType}): ${fmt(pixCents)} = ${fmtUsd(input.amountCents - fee)} (US$ 1 = ${fmtRate(rate)}) + taxa de saque ${fmtUsd(fee)}`
+            : `Saque Pix (${pixKeyType}): ${fmt(pixCents)} (US$ 1 = ${fmtRate(rate)})`,
           {
             withdrawalId: wid,
           },
@@ -565,7 +730,7 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
       try {
         await sendPayout(id, adminId);
       } catch (err) {
-        if (err instanceof GatewayError && gateway) {
+        if (err instanceof GatewayError) {
           throw new AppError(502, ErrorCode.Unavailable, `O gateway de pagamento recusou o envio: ${err.message}`);
         }
         throw err;
@@ -632,7 +797,11 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
           const credit = brlToUsdCents(paid, rate);
           await c.query(`update deposits set status = 'paid', credited_cents = $2, paid_at = now() where id = $1`, [d.id, credit]);
           if (credit > 0) {
-            await moveReal(c, d.user_id, credit, 'deposit', `Depósito Pix: ${fmt(paid)} (US$ 1 = ${fmtRate(rate)})`, { depositId: d.id });
+            const note =
+              d.method === 'crypto'
+                ? `Depósito cripto: ${d.pay_amount ?? usdtAmount(credit)} ${CRYPTO_LABEL}`
+                : `Depósito Pix: ${fmt(paid)} (US$ 1 = ${fmtRate(rate)})`;
+            await moveReal(c, d.user_id, credit, 'deposit', note, { depositId: d.id });
             await rewardDeposit(c, { id: d.id, userId: d.user_id, creditedUsdCents: credit });
             // The coupon picked for this deposit, if any; otherwise a referred friend's welcome bonus.
             const viaCoupon =

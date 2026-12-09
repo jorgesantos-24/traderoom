@@ -8,7 +8,7 @@
  */
 import type { PixKeyType } from '@traderoom/shared';
 
-export type GatewayName = 'novus' | 'eagle';
+export type GatewayName = 'novus' | 'eagle' | 'nowpayments';
 
 export interface ChargeRequest {
   /** Our deposit id: sent as the external reference and as the Idempotency-Key. */
@@ -63,16 +63,59 @@ export type WebhookEvent =
 
 export type Headers = Record<string, string | string[] | undefined>;
 
-export interface PaymentGateway {
+/** What every gateway answers about the transactions it holds. */
+export interface GatewayStatusSource {
   readonly name: GatewayName;
   /** Shown in admin error messages. */
   readonly label: string;
-  createPixCharge(req: ChargeRequest): Promise<ChargeCreated>;
   getCharge(providerId: string): Promise<ChargeState>;
-  createPayout(req: PayoutRequest): Promise<PayoutState>;
   getPayout(providerId: string): Promise<PayoutState>;
   /** Checks the signature and reads the payload. Null = bad or missing signature. */
   parseWebhook(rawBody: Buffer, headers: Headers): WebhookEvent | null;
+}
+
+export interface PaymentGateway extends GatewayStatusSource {
+  createPixCharge(req: ChargeRequest): Promise<ChargeCreated>;
+  createPayout(req: PayoutRequest): Promise<PayoutState>;
+}
+
+export interface CryptoChargeRequest {
+  /** Our deposit id: sent as order_id. */
+  externalId: string;
+  /** Dollars the deposit is for (USD cents). */
+  usdCents: number;
+  /** Gateway ticker of the coin the client sends, e.g. usdttrc20. */
+  payCurrency: string;
+  postbackUrl: string | null;
+}
+
+export interface CryptoChargeCreated {
+  providerId: string;
+  /** Where the client sends the coins. */
+  payAddress: string;
+  /** How much of the coin to send, as the gateway gives it (decimal string). */
+  payAmount: string;
+  payCurrency: string;
+  expiresAt: string | null;
+  status: string;
+}
+
+export interface CryptoPayoutRequest {
+  /** Our withdrawal id: sent as unique_external_id. */
+  externalId: string;
+  address: string;
+  /** Gateway ticker, e.g. usdttrc20. */
+  currency: string;
+  /** Amount of the coin, decimal string with at most 6 decimals. */
+  amount: string;
+  description: string;
+  postbackUrl: string | null;
+}
+
+/** A crypto gateway: deposits to an address it gives, payouts to the client's wallet. */
+export interface CryptoGateway extends GatewayStatusSource {
+  createCryptoCharge(req: CryptoChargeRequest): Promise<CryptoChargeCreated>;
+  createCryptoPayout(req: CryptoPayoutRequest): Promise<PayoutState>;
 }
 
 export class GatewayError extends Error {
@@ -92,4 +135,4 @@ export const header = (h: Headers, name: string): string | undefined => {
 
 /** Where each gateway posts status changes. Exempt from CSRF and sessions; authenticated by signature. */
 export const webhookPath = (name: GatewayName): string => `/api/webhooks/${name}`;
-export const WEBHOOK_PATHS: readonly string[] = [webhookPath('novus'), webhookPath('eagle')];
+export const WEBHOOK_PATHS: readonly string[] = [webhookPath('novus'), webhookPath('eagle'), webhookPath('nowpayments')];

@@ -43,6 +43,21 @@ const EnvSchema = z.object({
   EAGLE_SECRET_KEY: optionalSecret,
   EAGLE_API_URL: z.url().default('https://api.eaglepagamentos.com.br'),
   /**
+   * NOWPayments (crypto, USDT TRC20). API key + IPN secret turn crypto deposits on. Withdrawals also need the account
+   * login (e-mail + password); with the authenticator secret (2FA via app) payouts are verified by the server itself.
+   */
+  NOWPAYMENTS_API_KEY: optionalSecret,
+  NOWPAYMENTS_IPN_SECRET: optionalSecret,
+  NOWPAYMENTS_EMAIL: optionalSecret,
+  NOWPAYMENTS_PASSWORD: optionalSecret,
+  NOWPAYMENTS_2FA_SECRET: optionalSecret,
+  NOWPAYMENTS_API_URL: z.url().default('https://api.nowpayments.io/v1'),
+  /** Broker fee on a crypto withdrawal, in percent; unset = WITHDRAW_FEE_PCT. */
+  WITHDRAW_CRYPTO_FEE_PCT: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.coerce.number().min(0).max(50).optional(),
+  ),
+  /**
    * Gateway for new deposits and withdrawals. Unset: EaglePay when its three keys are set, else Novus when its key is set.
    * Any other configured gateway keeps serving the transactions it already holds.
    */

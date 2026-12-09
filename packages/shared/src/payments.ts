@@ -9,6 +9,16 @@ export const WITHDRAWAL_SPEEDS = ['standard', 'instant'] as const;
 export type WithdrawalSpeed = (typeof WITHDRAWAL_SPEEDS)[number];
 export const PIX_KEY_TYPES = ['CPF', 'CNPJ', 'EMAIL', 'PHONE', 'RANDOM'] as const;
 export type PixKeyType = (typeof PIX_KEY_TYPES)[number];
+/** pix: reais through the Pix gateway. crypto: USDT (TRC20) through NOWPayments. */
+export const PAYMENT_METHODS = ['pix', 'crypto'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+/** The coin taken and paid out in crypto: USDT on the Tron network, worth US$ 1. */
+export const CRYPTO_ASSET = { ticker: 'usdttrc20', symbol: 'USDT', network: 'TRC20' } as const;
+
+/** A Tron (TRC20) address: base58, starts with T, 34 characters. */
+export function isValidTronAddress(input: string): boolean {
+  return /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(input.trim());
+}
 
 /** Digits only. */
 export const onlyDigits = (s: string): string => s.replace(/\D/g, '');
@@ -83,21 +93,40 @@ export const CreateDepositInput = z
     cpf: z.string().trim().max(20).optional(),
     /** Bonus coupon for this deposit, applied when it is paid. */
     couponCode: z.string().trim().toUpperCase().max(32).optional(),
+    /** Pix (default) or crypto; a crypto deposit is typed in dollars (usdCents). */
+    method: z.enum(PAYMENT_METHODS, 'Forma de depósito inválida.').default('pix'),
   })
   .refine((v) => (v.usdCents === undefined) !== (v.amountCents === undefined), {
     message: 'Informe o valor do depósito.',
     path: ['usdCents'],
+  })
+  .refine((v) => v.method !== 'crypto' || v.usdCents !== undefined, {
+    message: 'Informe o valor do depósito em dólares.',
+    path: ['usdCents'],
   });
-export type CreateDepositInput = z.infer<typeof CreateDepositInput>;
+/** method may be left out (pix). */
+export type CreateDepositInput = z.input<typeof CreateDepositInput>;
 
-export const CreateWithdrawalInput = z.object({
-  /** Dollars (USD cents) taken from the balance; the Pix is sent in reais. */
-  amountCents: cents('do saque'),
-  pixKeyType: z.enum(PIX_KEY_TYPES, 'Tipo de chave Pix inválido.'),
-  speed: z.enum(WITHDRAWAL_SPEEDS, 'Tipo de saque inválido.').default('standard'),
-  pixKey: z.string('Informe a chave Pix.').trim().min(1, 'Informe a chave Pix.').max(100, 'Chave Pix muito longa.'),
-});
-/** speed may be left out (standard). */
+export const CreateWithdrawalInput = z
+  .object({
+    /** Dollars (USD cents) taken from the balance; the Pix is sent in reais, crypto in USDT (1:1). */
+    amountCents: cents('do saque'),
+    method: z.enum(PAYMENT_METHODS, 'Forma de saque inválida.').default('pix'),
+    pixKeyType: z.enum(PIX_KEY_TYPES, 'Tipo de chave Pix inválido.').optional(),
+    speed: z.enum(WITHDRAWAL_SPEEDS, 'Tipo de saque inválido.').default('standard'),
+    pixKey: z.string('Informe a chave Pix.').trim().min(1, 'Informe a chave Pix.').max(100, 'Chave Pix muito longa.').optional(),
+    /** Crypto: the client's USDT (TRC20) wallet. */
+    cryptoAddress: z.string().trim().max(100, 'Endereço muito longo.').optional(),
+  })
+  .refine((v) => v.method !== 'pix' || (v.pixKeyType !== undefined && v.pixKey !== undefined), {
+    message: 'Informe a chave Pix.',
+    path: ['pixKey'],
+  })
+  .refine((v) => v.method !== 'crypto' || (v.cryptoAddress !== undefined && isValidTronAddress(v.cryptoAddress)), {
+    message: 'Informe um endereço USDT (TRC20) válido: começa com T e tem 34 caracteres.',
+    path: ['cryptoAddress'],
+  });
+/** speed and method may be left out (standard, pix). */
 export type CreateWithdrawalInput = z.input<typeof CreateWithdrawalInput>;
 
 export const PaymentIdParams = z.object({ id: z.uuid('Identificador inválido.') });
@@ -136,10 +165,26 @@ export interface PaymentsInfo {
   depositRate: number | null;
   /** BRL per US$ 1 for withdrawals right now; null when no quote is available. */
   withdrawRate: number | null;
+  /** Crypto deposits and withdrawals (USDT TRC20); null when off. */
+  crypto: CryptoInfo | null;
+}
+
+export interface CryptoInfo {
+  symbol: string;
+  network: string;
+  /** USD cents. */
+  depositMinUsdCents: number;
+  /** USD cents. */
+  depositMaxUsdCents: number;
+  /** Crypto withdrawals are on (the gateway login is set). */
+  withdrawals: boolean;
+  /** Broker fee on a crypto withdrawal (admin review), in percent. */
+  withdrawFeePct: number;
 }
 
 export interface DepositView {
   id: string;
+  method: PaymentMethod;
   /** BRL cents charged by Pix. */
   amountCents: number;
   /** USD cents: what was credited, or what will be credited once paid. */
@@ -149,6 +194,8 @@ export interface DepositView {
   status: DepositStatus;
   /** Pix "copia e cola"; turn it into the QR image on the client. */
   pixCode: string | null;
+  /** Crypto: where to send and how much, while unpaid. */
+  crypto: { address: string; amount: string; symbol: string; network: string } | null;
   expiresAt: string | null;
   createdAt: string;
   paidAt: string | null;
@@ -160,13 +207,19 @@ export interface WithdrawalView {
   amountCents: number;
   /** USD cents kept by the broker; the Pix carries amountCents - feeCents. */
   feeCents: number;
-  /** BRL cents sent by Pix. */
+  /** BRL cents sent by Pix; for crypto, USD cents (= USDT) sent. */
   pixAmountCents: number;
   /** BRL per US$ 1 used for this withdrawal. */
   fxRate: number;
   speed: WithdrawalSpeed;
-  pixKeyType: PixKeyType;
-  pixKey: string;
+  method: PaymentMethod;
+  /** Pix only. */
+  pixKeyType: PixKeyType | null;
+  pixKey: string | null;
+  /** Crypto only: the client's wallet. */
+  cryptoAddress: string | null;
+  /** Crypto only, e.g. "USDT (TRC20)". */
+  cryptoAsset: string | null;
   status: WithdrawalStatus;
   /** The client may still cancel it (not sent to the bank yet); the amount goes back to the balance. */
   cancelable: boolean;

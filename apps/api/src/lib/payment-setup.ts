@@ -1,7 +1,8 @@
 import type { Config } from '../config.js';
 import { createEagleGateway } from './eagle.js';
-import { webhookPath, type PaymentGateway } from './gateway.js';
+import { webhookPath, type CryptoGateway, type PaymentGateway } from './gateway.js';
 import { createNovusGateway } from './novus.js';
+import { createNowPaymentsGateway } from './nowpayments.js';
 
 export interface PaymentSetup {
   /** Takes new deposits and withdrawals; null = payments off. */
@@ -9,6 +10,11 @@ export interface PaymentSetup {
   /** Other configured gateways, still serving the transactions they hold. */
   previousGateways: PaymentGateway[];
   postbackUrl: string | null;
+  /** Crypto deposits/withdrawals (NOWPayments); null = off. */
+  crypto: CryptoGateway | null;
+  cryptoPostbackUrl: string | null;
+  /** The NOWPayments login is set, so crypto withdrawals can be sent. */
+  cryptoWithdrawals: boolean;
 }
 
 /** Builds the gateways from the environment and picks the one for new transactions (see PAYMENT_PROVIDER). */
@@ -48,9 +54,27 @@ export function paymentSetup(config: Config, fetchImpl?: typeof fetch): PaymentS
   }
   const previousGateways = [eagle, novus].filter((g): g is PaymentGateway => g !== null && g !== gateway);
   const postbacks = config.PAYMENT_POSTBACKS ?? config.NOVUS_POSTBACKS ?? false;
+  if (Boolean(config.NOWPAYMENTS_API_KEY) !== Boolean(config.NOWPAYMENTS_IPN_SECRET)) {
+    throw new Error('NOWPayments: set both NOWPAYMENTS_API_KEY and NOWPAYMENTS_IPN_SECRET (or neither).');
+  }
+  const crypto =
+    config.NOWPAYMENTS_API_KEY && config.NOWPAYMENTS_IPN_SECRET
+      ? createNowPaymentsGateway({
+          apiKey: config.NOWPAYMENTS_API_KEY,
+          ipnSecret: config.NOWPAYMENTS_IPN_SECRET,
+          email: config.NOWPAYMENTS_EMAIL,
+          password: config.NOWPAYMENTS_PASSWORD,
+          twoFactorSecret: config.NOWPAYMENTS_2FA_SECRET,
+          baseUrl: config.NOWPAYMENTS_API_URL,
+          fetch: fetchImpl,
+        })
+      : null;
   return {
     gateway,
     previousGateways,
     postbackUrl: gateway && postbacks ? `${config.PUBLIC_ORIGIN}${webhookPath(gateway.name)}` : null,
+    crypto,
+    cryptoPostbackUrl: crypto && postbacks ? `${config.PUBLIC_ORIGIN}${webhookPath(crypto.name)}` : null,
+    cryptoWithdrawals: crypto !== null && Boolean(config.NOWPAYMENTS_EMAIL && config.NOWPAYMENTS_PASSWORD),
   };
 }

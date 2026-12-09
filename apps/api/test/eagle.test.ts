@@ -63,7 +63,14 @@ describe('EaglePay', () => {
     expect(s.postbackUrl).toBe('https://t.test/api/webhooks/eagle');
     expect(paymentSetup(loadConfig({ ...both, PAYMENT_PROVIDER: 'novus' })).gateway?.name).toBe('novus');
 
-    expect(paymentSetup(loadConfig(base))).toEqual({ gateway: null, previousGateways: [], postbackUrl: null });
+    expect(paymentSetup(loadConfig(base))).toEqual({
+      gateway: null,
+      previousGateways: [],
+      postbackUrl: null,
+      crypto: null,
+      cryptoPostbackUrl: null,
+      cryptoWithdrawals: false,
+    });
     expect(() => paymentSetup(loadConfig({ ...base, EAGLE_CLIENT_ID: 'c' }))).toThrow(/EAGLE_PUBLIC_KEY/);
     expect(() => paymentSetup(loadConfig({ ...base, PAYMENT_PROVIDER: 'eagle' }))).toThrow(/EAGLE_CLIENT_ID/);
   });

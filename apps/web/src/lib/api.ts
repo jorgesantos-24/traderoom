@@ -28,6 +28,7 @@ import {
   type AdminWithdrawalView,
   type CreateWithdrawalInput,
   type DepositView,
+  type PaymentMethod,
   type PaymentsInfo,
   type WithdrawalView,
   type CreateOrderRequest,
@@ -210,10 +211,10 @@ export const api = {
 
   payments: () => request<{ info: PaymentsInfo; deposits: DepositView[]; withdrawals: WithdrawalView[] }>('GET', '/api/payments'),
   /** usdCents: dollars to credit; the server makes the Pix in reais at the quote of the moment. */
-  createDeposit: async (usdCents: number, cpf?: string, couponCode?: string | null) =>
+  createDeposit: async (usdCents: number, cpf?: string, couponCode?: string | null, method: PaymentMethod = 'pix') =>
     (
       await request<{ deposit: DepositView }>('POST', '/api/deposits', {
-        body: { usdCents, ...(cpf ? { cpf } : {}), ...(couponCode ? { couponCode } : {}) },
+        body: { usdCents, ...(cpf ? { cpf } : {}), ...(couponCode ? { couponCode } : {}), ...(method !== 'pix' ? { method } : {}) },
       })
     ).deposit,
   coupons: () => request<CouponsResponse>('GET', '/api/coupons'),

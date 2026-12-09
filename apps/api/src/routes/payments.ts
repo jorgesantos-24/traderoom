@@ -15,7 +15,7 @@ import { authOf } from '../plugins/security.js';
 import type { PaymentService } from '../services/payments.js';
 
 /** Each gateway posts to its own path (see webhookPath); exempt from CSRF and sessions, authenticated by signature. */
-const WEBHOOK_PROVIDERS: GatewayName[] = ['novus', 'eagle'];
+const WEBHOOK_PROVIDERS: GatewayName[] = ['novus', 'eagle', 'nowpayments'];
 
 export function paymentRoutes(app: FastifyInstance, deps: { payments: PaymentService; metrics: Registry }): void {
   const webhooks: Counter = deps.metrics.counter('payment_webhooks_total', 'Gateway notifications, by result.');
