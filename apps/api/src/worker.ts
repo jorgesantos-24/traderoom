@@ -54,9 +54,9 @@ const signalCommon = {
 // The M1 room also posts each session's score to the main channel. With no M1 chat set it does not run at all:
 // no entries are created, so no score of entries nobody received is posted.
 const mainChannel = env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHANNEL_ID ? createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHANNEL_ID }) : null;
-// Paused on 2026-12-13 after the 06:00 VIP session, until the "Análise do ativo" is presented in the 13:00 live:
-// no Telegram message at all, in either chat (signals, reminders, invitations, lives, Corujão, scores).
-const TELEGRAM_PAUSED = true;
+// true stops every Telegram message in both chats (signals, reminders, invitations, lives, Corujão, scores).
+// Used on 2026-12-13 from 06:35 to 13:30 BRT, while the "Análise do ativo" was presented in the 13:00 live.
+const TELEGRAM_PAUSED = false;
 const signalRooms =
   env.TELEGRAM_BOT_TOKEN && mainChannel && !TELEGRAM_PAUSED
     ? [
