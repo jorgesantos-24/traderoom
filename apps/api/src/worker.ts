@@ -54,8 +54,11 @@ const signalCommon = {
 // The M1 room also posts each session's score to the main channel. With no M1 chat set it does not run at all:
 // no entries are created, so no score of entries nobody received is posted.
 const mainChannel = env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHANNEL_ID ? createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHANNEL_ID }) : null;
+// Paused on 2026-12-13 after the 06:00 VIP session, until the "Análise do ativo" is presented in the 13:00 live:
+// no Telegram message at all, in either chat (signals, reminders, invitations, lives, Corujão, scores).
+const TELEGRAM_PAUSED = true;
 const signalRooms =
-  env.TELEGRAM_BOT_TOKEN && mainChannel
+  env.TELEGRAM_BOT_TOKEN && mainChannel && !TELEGRAM_PAUSED
     ? [
         new TelegramSignals(
           { pool, telegram: mainChannel, log, metrics },
@@ -107,6 +110,6 @@ process.on('SIGINT', () => void shutdown('SIGINT'));
 worker.start();
 retention.start();
 for (const s of signalRooms) s.start();
-log.info({ telegramSignals: signalRooms.length > 0, rooms: signalRooms.length }, 'telegram signals');
+log.info({ telegramSignals: signalRooms.length > 0, rooms: signalRooms.length, paused: TELEGRAM_PAUSED }, 'telegram signals');
 await new Promise<void>((r) => server.listen(env.WORKER_PORT, env.WORKER_HOST, r));
 log.info({ host: env.WORKER_HOST, port: env.WORKER_PORT }, 'settlement worker running');

@@ -594,7 +594,5 @@ export const M1_ROOM = {
     gridMs: 60_000,
     weeklyPosts: [],
     insights: true,
-    // The analysis starts with the 14:00 session of 2026-12-13, after it is presented in the 13:00 live.
-    insightsFrom: brtAt('2026-12-13', 14),
   },
 } as const;
