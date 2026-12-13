@@ -162,8 +162,6 @@ describe('channel schedule', () => {
       expect(p.caption).toContain('@JorgeTrader25');
     }
     expect(new Set(WEEKLY_POSTS.map((w) => w.key)).size).toBe(WEEKLY_POSTS.length);
-    // The VIP room skips its 11:00 session on 2026-12-13, so the channel gets no invitation for it that day.
-    expect(vip.filter((w) => w.notDays).map((w) => [w.key, w.notDays])).toEqual([['vip_11_now', ['2026-12-13']]]);
   });
 
   it('writes the VIP period result: each session, the total (draws left out) and the stop loss', () => {

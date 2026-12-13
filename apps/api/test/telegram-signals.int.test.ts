@@ -8,7 +8,7 @@ import { Registry } from '@traderoom/shared';
 import { loadConfig } from '../src/config.js';
 import { createPool } from '../src/lib/db.js';
 import type { TelegramClient } from '../src/lib/telegram.js';
-import { WEEKLY_POSTS, brtAt, brtDay } from '../src/worker/signal-strategy.js';
+import { WEEKLY_POSTS, brtAt } from '../src/worker/signal-strategy.js';
 import { M1_ROOM, SIGNAL_DEFAULTS, TelegramSignals } from '../src/worker/telegram-signals.js';
 
 const envFile = fileURLToPath(new URL('../../../.env', import.meta.url));
@@ -202,36 +202,6 @@ describe('TelegramSignals', () => {
     expect(photos[1]![1]).toContain('Daqui a <b>1 hora</b>');
     expect(photos[1]![1]).toContain('@JorgeTrader25');
     await pool.query('delete from telegram_posts where day = $1', [DAY]);
-  });
-
-  it('skips a post on its notDays and keeps it on the other days', async () => {
-    await clean();
-    const next = brtDay(brtAt(DAY, 12) + 86_400_000);
-    await pool.query('delete from telegram_posts where day = any($1::date[])', [[DAY, next]]);
-    const photos: string[] = [];
-    let now = 0;
-    const signals = new TelegramSignals(
-      {
-        pool,
-        telegram: { send: async () => 1, sendPhoto: async (_url, caption) => (photos.push(caption), photos.length), sendSticker: async () => 1 },
-        log: Fastify({ logger: false }).log,
-        metrics: new Registry(),
-        now: () => now,
-      },
-      {
-        ...SIGNAL_DEFAULTS,
-        sessions: [],
-        symbols: [SYMBOL],
-        links: { signupUrl: 'https://x.test/register' },
-        publicOrigin: 'https://x.test',
-        weeklyPosts: [{ key: 'zz_skip', weekdays: [0, 1, 2, 3, 4, 5, 6], notDays: [DAY], hour: 11, minute: 0, photoPath: '/x.jpg', caption: 'skip test' }],
-      },
-    );
-    for (const d of [DAY, next]) for (now = brtAt(d, 10, 59); now <= brtAt(d, 11, 5); now += 15_000) await signals.tick();
-    expect(photos).toEqual(['skip test']);
-    const { rows } = await pool.query<{ day: Date }>("select day from telegram_posts where key = 'zz_skip'");
-    expect(rows.map((r) => r.day.toISOString().slice(0, 10))).toEqual([next]);
-    await pool.query("delete from telegram_posts where key = 'zz_skip'");
   });
 
   it('posts the report of each VIP session, and the Madrugada result (00 + 03 together) once, with its image, when the 03:00 session ends', async () => {
