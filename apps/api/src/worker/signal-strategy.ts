@@ -252,6 +252,8 @@ export interface WeeklyPost {
   weekdays: readonly number[];
   /** Only on these Brasília days (one-off posts). */
   days?: readonly string[];
+  /** Not on these Brasília days (a skipped session). */
+  notDays?: readonly string[];
   hour: number;
   minute: number;
   /** Path under the site origin, e.g. /telegram/corujao.jpg. */
@@ -293,6 +295,8 @@ export const WEEKLY_POSTS: readonly WeeklyPost[] = [
     minute: 0,
     photoPath: s.reminderPhoto ?? null,
     caption: vipStartText(s.hour),
+    // The VIP room skips its 11:00 session on 2026-12-13 (paused to announce the "Análise do ativo").
+    ...(s.hour === 11 ? { notDays: ['2026-12-13'] } : {}),
   })),
   // Reminders 10 minutes before the lives at 08:00, 13:00 and 20:00.
   { key: 'live_08', weekdays: EVERY_DAY, hour: 7, minute: 50, photoPath: null, caption: LIVE_REMINDER },
