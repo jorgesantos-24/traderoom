@@ -582,8 +582,9 @@ export const M1_ROOM = {
     ...SIGNAL_DEFAULTS,
     room: 'm1',
     sessions: M1_SESSIONS,
-    // The first session is the 21:00 one of 2026-11-30.
-    startsAt: brtAt('2026-11-30', 21),
+    // Paused on 2026-12-13 from 09:05 to announce the "Análise do ativo": nothing goes to the room before the
+    // 14:00 session that day (the 11:00 one is skipped). Before, it started with the 21:00 one of 2026-11-30.
+    startsAt: brtAt('2026-12-13', 14),
     picker: 'reversal',
     expirySec: 60,
     gales: 2,
