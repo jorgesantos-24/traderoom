@@ -62,6 +62,8 @@ export interface SignalOptions extends ScheduleOptions {
   resultStickers: { win: string; loss: string };
   /** After each signal, a second message with its analysis (reason, confluences, risk); reversal picker only. */
   insights?: boolean;
+  /** Entries before this instant (epoch ms) go out without the analysis. */
+  insightsFrom?: number;
 }
 
 export interface SignalDeps {
@@ -316,7 +318,7 @@ export class TelegramSignals {
     }
     const asset = assets.find((a) => a.id === pick.assetId)!;
     const display = asset.display;
-    const insight = this.opts.insights && reversal ? await this.analysis(pick.assetId, asset.symbol, pick.direction, until, seq) : null;
+    const insight = this.opts.insights && reversal && entryAt >= (this.opts.insightsFrom ?? 0) ? await this.analysis(pick.assetId, asset.symbol, pick.direction, until, seq) : null;
     const ins = await this.deps.pool.query<{ id: string }>(
       `insert into telegram_signals (day, session, seq, asset_id, display, direction, entry_at, expiry_sec, gales, risk, insight)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -592,5 +594,7 @@ export const M1_ROOM = {
     gridMs: 60_000,
     weeklyPosts: [],
     insights: true,
+    // The analysis starts with the 14:00 session of 2026-12-13, after it is presented in the 13:00 live.
+    insightsFrom: brtAt('2026-12-13', 14),
   },
 } as const;

@@ -229,6 +229,8 @@ describe('M1 room', () => {
     }
     expect(M1_ROOM.options).toMatchObject({ expirySec: 60, gales: 2, entriesPerSession: 10, gridMs: 60_000, room: 'm1', picker: 'reversal', stopLoss: 2 });
     expect(M1_ROOM.options.startsAt).toBe(Date.parse('2026-12-01T00:00:00Z'));
+    // The "Análise do ativo" starts with the 14:00 (BRT) session of 2026-12-13.
+    expect(M1_ROOM.options.insightsFrom).toBe(Date.parse('2026-12-13T17:00:00Z'));
     // The official channel keeps the trend picker and its stop loss.
     expect(SIGNAL_DEFAULTS).toMatchObject({ picker: 'trend', stopLoss: 2 });
     expect(M1_ROOM.options.weeklyPosts).toEqual([]);

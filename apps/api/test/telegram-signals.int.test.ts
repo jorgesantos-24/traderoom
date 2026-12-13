@@ -262,7 +262,7 @@ describe('TelegramSignals', () => {
       sendSticker: async (id) => sent.push(`[sticker ${id}]`),
     };
     const klineCalls: Array<{ symbol: string; interval: string; limit: number; before?: number }> = [];
-    const run = async (startsAt: number) => {
+    const run = async (startsAt: number, insightsFrom = 0) => {
       let now = start - 16 * 60_000;
       const signals = new TelegramSignals(
         {
@@ -276,10 +276,18 @@ describe('TelegramSignals', () => {
             return Array.from({ length: limit }, (_, i) => ({ t: before! - (limit - i) * 60_000, o: 1, h: 1, l: 1, c: 1, v: i >= limit - 5 ? 30 : 10 }));
           },
         },
-        { ...M1_ROOM.options, startsAt, symbols: [SYMBOL], links: { signupUrl: 'https://x.test/register' }, publicOrigin: 'https://x.test' },
+        { ...M1_ROOM.options, startsAt, insightsFrom, symbols: [SYMBOL], links: { signupUrl: 'https://x.test/register' }, publicOrigin: 'https://x.test' },
       );
       for (; now <= start + 89 * 60_000; now += 5_000) await signals.tick();
     };
+    // Before insightsFrom the signals go out alone.
+    await run(start, start + 2 * 60 * 60_000);
+    expect(sent.filter((m) => m.includes('OPERAÇÃO CONFIRMADA'))).toHaveLength(2);
+    expect(sent.filter((m) => m.startsWith('🔍'))).toEqual([]);
+    expect(klineCalls).toEqual([]);
+    await clean();
+    sent.length = 0;
+
     await run(start + 1);
     expect(sent).toEqual([]);
 
