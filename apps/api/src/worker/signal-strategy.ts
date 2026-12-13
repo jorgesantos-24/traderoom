@@ -376,6 +376,28 @@ export function signalText(s: { display: string; direction: Direction; entryAt: 
   return lines.join('\n');
 }
 
+const MARK = { favor: '🟢', contra: '🔴', neutro: '⚪' } as const;
+const RISK = { bom: '🟢 <b>BOM</b>', moderado: '🟡 <b>MODERADO</b>', arriscado: '🔴 <b>ARRISCADO</b>' } as const;
+
+/**
+ * Second message of a VIP M1 entry, right after the signal, short enough to read before entering: the risk first,
+ * then only the confluences for (green) and against (red), and the reason in one line. Neutral ones stay out.
+ */
+export function analysisText(
+  s: { display: string; direction: Direction; entryAt: number },
+  a: { shortReason: string; items: ReadonlyArray<{ mark: 'favor' | 'contra' | 'neutro'; short: string }>; risk: 'bom' | 'moderado' | 'arriscado' },
+): string {
+  const strong = [...a.items.filter((i) => i.mark === 'favor'), ...a.items.filter((i) => i.mark === 'contra')];
+  return [
+    `🔍 <b>${escapeHtml(s.display)}</b> · ${s.direction === 'call' ? '🟢 COMPRA' : '🔴 VENDA'} ${brtHHMM(s.entryAt)}`,
+    `🎯 Risco: ${RISK[a.risk]}`,
+    '',
+    ...(strong.length ? strong.map((i) => `${MARK[i.mark]} ${escapeHtml(i.short)}`) : ['⚪ Mercado calmo, sem sinais fortes']),
+    '',
+    `📍 ${escapeHtml(a.shortReason)}`,
+  ].join('\n');
+}
+
 export function resultLabel(r: { result: string; result_step: number | null }): string {
   if (r.result === 'win') return r.result_step ? `✅ WIN na ${ORDINAL[r.result_step - 1]} proteção` : '✅ WIN';
   if (r.result === 'loss') return '❌ LOSS';

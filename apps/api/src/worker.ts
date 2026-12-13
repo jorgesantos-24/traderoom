@@ -8,6 +8,7 @@ import { createRedis } from './lib/redis.js';
 import { redisDueQueue, SettlementWorker, WORKER_DEFAULTS } from './worker/settlement-worker.js';
 import { RETENTION_DEFAULTS, SnapshotRetention } from './worker/snapshot-retention.js';
 import { createTelegram } from './lib/telegram.js';
+import { createKlinesFetcher } from './lib/binance.js';
 import { M1_ROOM, SIGNAL_DEFAULTS, TelegramSignals } from './worker/telegram-signals.js';
 
 const Env = z.object({
@@ -25,6 +26,8 @@ const Env = z.object({
   TELEGRAM_SIGNAL_GALES: z.coerce.number().int().min(0).max(3).default(SIGNAL_DEFAULTS.gales),
   TELEGRAM_SIGNUP_URL: z.url().optional(),
   PUBLIC_ORIGIN: z.url().default('http://localhost:5173'),
+  // Volumes for the M1 room's "Leitura do mercado" (public market data, no key).
+  BINANCE_REST_URL: z.url().default('https://data-api.binance.vision'),
 });
 const parsed = Env.safeParse(process.env);
 if (!parsed.success) {
@@ -61,7 +64,7 @@ const signalRooms =
         ...(M1_ROOM.chatId
           ? [
               new TelegramSignals(
-                { pool, telegram: createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: M1_ROOM.chatId }), showcase: mainChannel, log, metrics },
+                { pool, telegram: createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: M1_ROOM.chatId }), showcase: mainChannel, klines: createKlinesFetcher(env.BINANCE_REST_URL, { timeoutMs: 3000 }), log, metrics },
                 { ...M1_ROOM.options, ...signalCommon },
               ),
             ]

@@ -261,10 +261,21 @@ describe('TelegramSignals', () => {
       sendPhoto: async (_url, caption) => sent.push(caption),
       sendSticker: async (id) => sent.push(`[sticker ${id}]`),
     };
+    const klineCalls: Array<{ symbol: string; interval: string; limit: number; before?: number }> = [];
     const run = async (startsAt: number) => {
       let now = start - 16 * 60_000;
       const signals = new TelegramSignals(
-        { pool, telegram, log: Fastify({ logger: false }).log, metrics: new Registry(), now: () => now },
+        {
+          pool,
+          telegram,
+          log: Fastify({ logger: false }).log,
+          metrics: new Registry(),
+          now: () => now,
+          klines: async (symbol, interval, limit, before) => {
+            klineCalls.push({ symbol, interval, limit, before });
+            return Array.from({ length: limit }, (_, i) => ({ t: before! - (limit - i) * 60_000, o: 1, h: 1, l: 1, c: 1, v: i >= limit - 5 ? 30 : 10 }));
+          },
+        },
         { ...M1_ROOM.options, startsAt, symbols: [SYMBOL], links: { signupUrl: 'https://x.test/register' }, publicOrigin: 'https://x.test' },
       );
       for (; now <= start + 89 * 60_000; now += 5_000) await signals.tick();
@@ -278,6 +289,20 @@ describe('TelegramSignals', () => {
     expect(posted).toHaveLength(2);
     expect(posted.every((m) => m.includes('VENDA') && m.includes('1 MINUTO (M1)') && m.includes('2ª Proteção'))).toBe(true);
     expect(posted[0]).toContain('Entrada às: <b>14:05');
+    // Right after each signal, unchanged, its analysis: reason, confluences (volume from Binance, closed minutes only) and risk.
+    expect(posted.every((m) => !m.includes('🔍') && !m.includes('Risco:'))).toBe(true);
+    const analyses = sent.filter((m) => m.startsWith('🔍'));
+    expect(analyses).toHaveLength(2);
+    for (const p of posted) expect(sent[sent.indexOf(p) + 1]).toMatch(/^🔍 <b>ZZSIG\/USD<\/b> · 🔴 VENDA \d\d:\d\d\n🎯 Risco: /);
+    expect(analyses.every((m) => /📍 .*[\d,]+% em 15 min/.test(m) && m.includes('🔴 Volume forte (3,0x)'))).toBe(true);
+    expect(analyses.every((m) => /🎯 Risco: (🟢 <b>BOM|🟡 <b>MODERADO|🔴 <b>ARRISCADO)<\/b>/.test(m))).toBe(true);
+    expect(klineCalls.every((k) => k.symbol === SYMBOL && k.interval === '1m' && k.limit === 120 && k.before! % 60_000 === 0)).toBe(true);
+    const { rows: kept } = await pool.query<{ risk: string; insight: { items: unknown[]; metrics: { volumeRatio: number; stretch: number } } }>(
+      "select risk, insight from telegram_signals where day = $1 and session like 'm1%' order by seq",
+      [DAY],
+    );
+    expect(kept).toHaveLength(2);
+    expect(kept.every((k) => ['bom', 'moderado', 'arriscado'].includes(k.risk) && k.insight.metrics.volumeRatio === 3 && k.insight.metrics.stretch > 0 && k.insight.items.length >= 8)).toBe(true);
     expect(sent.filter((m) => m === `[sticker ${SIGNAL_DEFAULTS.resultStickers.loss}]`)).toHaveLength(2);
     expect(sent.filter((m) => m.includes('STOP LOSS ATINGIDO'))).toHaveLength(1);
     expect(sent.at(-1)).toContain('STOP LOSS ATINGIDO');

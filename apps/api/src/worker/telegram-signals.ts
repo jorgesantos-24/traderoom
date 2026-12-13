@@ -2,6 +2,8 @@ import type pg from 'pg';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Counter, Registry } from '@traderoom/shared';
 import type { TelegramClient } from '../lib/telegram.js';
+import type { KlinesFetcher } from '../lib/binance.js';
+import { ANALYSIS_BARS, analyzeEntry, type Analysis, type Bar } from './signal-insight.js';
 import {
   SCHEDULE_DEFAULTS,
   SESSIONS,
@@ -12,6 +14,7 @@ import {
   REVERSAL_CLOSES,
   analyze,
   analyzeReversal,
+  analysisText,
   announceText,
   reminderText,
   brtAt,
@@ -57,6 +60,8 @@ export interface SignalOptions extends ScheduleOptions {
   weeklyPosts: readonly WeeklyPost[];
   /** Sticker file_ids posted instead of the result text (draws and voids keep the text). */
   resultStickers: { win: string; loss: string };
+  /** After each signal, a second message with its analysis (reason, confluences, risk); reversal picker only. */
+  insights?: boolean;
 }
 
 export interface SignalDeps {
@@ -67,6 +72,8 @@ export interface SignalDeps {
   now?: () => number;
   /** Open channel: gets each session's result when it ends, and the period's score after its last one (set for the VIP M1 room only). */
   showcase?: TelegramClient;
+  /** Binance 1-minute volumes for the analysis; without it the analysis leaves volume out. */
+  klines?: KlinesFetcher;
 }
 
 /** A snapshot counts as the price at t only if it is at most this old (same rule as settlement). */
@@ -264,8 +271,8 @@ export class TelegramSignals {
     const g = gate.rows[0];
     if (!g || g.stopped || g.open || (this.opts.stopLoss > 0 && g.losses >= this.opts.stopLoss)) return;
 
-    const { rows: assets } = await this.deps.pool.query<{ id: number; display: string }>(
-      'select id, display from assets where enabled and symbol = any($1::text[])',
+    const { rows: assets } = await this.deps.pool.query<{ id: number; symbol: string; display: string }>(
+      'select id, symbol, display from assets where enabled and symbol = any($1::text[])',
       [this.opts.symbols],
     );
     if (assets.length === 0) {
@@ -307,12 +314,14 @@ export class TelegramSignals {
       this.deps.log.warn({ day, session, seq }, 'telegram signals: no asset with enough price history; entry skipped');
       return;
     }
-    const display = assets.find((a) => a.id === pick.assetId)!.display;
+    const asset = assets.find((a) => a.id === pick.assetId)!;
+    const display = asset.display;
+    const insight = this.opts.insights && reversal ? await this.analysis(pick.assetId, asset.symbol, pick.direction, until, seq) : null;
     const ins = await this.deps.pool.query<{ id: string }>(
-      `insert into telegram_signals (day, session, seq, asset_id, display, direction, entry_at, expiry_sec, gales)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `insert into telegram_signals (day, session, seq, asset_id, display, direction, entry_at, expiry_sec, gales, risk, insight)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        on conflict (day, session, seq) do nothing returning id`,
-      [day, session, seq, pick.assetId, display, pick.direction, new Date(entryAt), this.opts.expirySec, this.opts.gales],
+      [day, session, seq, pick.assetId, display, pick.direction, new Date(entryAt), this.opts.expirySec, this.opts.gales, insight?.risk ?? null, insight ? JSON.stringify(insight) : null],
     );
     const id = ins.rows[0]?.id;
     if (!id) return;
@@ -327,7 +336,40 @@ export class TelegramSignals {
       return;
     }
     await this.deps.pool.query('update telegram_signals set message_id = $2 where id = $1', [id, messageId]);
+    if (insight) await this.send('analysis', analysisText({ display, direction: pick.direction, entryAt }, insight));
     this.deps.log.info({ room: this.opts.room, day, session, seq, display, direction: pick.direction, strength: pick.strength, confirmed: pick.confirmed }, 'telegram signal posted');
+  }
+
+  /**
+   * Analysis of the chosen entry from the platform's own whole 1-minute candles (the last ANALYSIS_BARS), with
+   * Binance volumes when they come in time (without them the analysis leaves volume out).
+   */
+  private async analysis(assetId: number, symbol: string, direction: Direction, until: number, seq: number): Promise<Analysis | null> {
+    let volumes: number[] | null = null;
+    if (this.deps.klines) {
+      try {
+        // Only closed minutes, like the candles.
+        volumes = (await this.deps.klines(symbol, '1m', ANALYSIS_BARS, until)).map((c) => c.v);
+      } catch (err) {
+        this.deps.log.warn({ err: (err as Error).message, symbol }, 'telegram signal analysis: no volumes');
+      }
+    }
+    try {
+      const { rows } = await this.deps.pool.query<{ t: Date; o: string; h: string; l: string; c: string }>(
+        `select date_bin('1 minute', captured_at, timestamptz 'epoch') as t,
+                (array_agg(price order by captured_at))[1]::text as o, max(price)::text as h, min(price)::text as l,
+                (array_agg(price order by captured_at desc))[1]::text as c
+           from price_snapshots
+          where asset_id = $1 and captured_at >= $2 and captured_at < $3
+          group by 1 order by 1`,
+        [assetId, new Date(until - ANALYSIS_BARS * 60_000), new Date(until)],
+      );
+      const bars: Bar[] = rows.map((r) => ({ t: r.t.getTime(), o: Number(r.o), h: Number(r.h), l: Number(r.l), c: Number(r.c) }));
+      return analyzeEntry(direction, bars, volumes, seq);
+    } catch (err) {
+      this.deps.log.error({ err: (err as Error).message, symbol }, 'telegram signal analysis failed');
+      return null;
+    }
   }
 
   private async priceAt(assetId: number, t: number): Promise<number | null> {
@@ -549,5 +591,6 @@ export const M1_ROOM = {
     entriesPerSession: 10,
     gridMs: 60_000,
     weeklyPosts: [],
+    insights: true,
   },
 } as const;
