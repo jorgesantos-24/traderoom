@@ -250,6 +250,22 @@ describe('withdrawals', () => {
     expect(await kinds(user)).toEqual(['withdrawal', 'withdrawal_return']);
   });
 
+  it('takes at most US$ 1.000 per withdrawal, normal or instant, and says so in info', async () => {
+    const user = await newUser(300_000);
+    expect(await svc.info(user)).toMatchObject({ withdrawMinCents: 500, withdrawMaxCents: 100_000 });
+    const instant = createPaymentService({ pool, limits, gateway: gw, postbackUrl: null, fx, withdrawFeePct: 2, instantWithdrawFeePct: 7 });
+    for (const [s, speed] of [[svc, 'standard'], [instant, 'instant']] as const) {
+      await expect(s.requestWithdrawal(user, { amountCents: 100_001, pixKeyType: 'CPF', pixKey: VALID_CPF, speed })).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringMatching(/^amountCents: o saque máximo é US\$\s1\.000,00 por vez\.$/),
+      });
+    }
+    expect(await real(user)).toBe(300_000);
+    const w = await svc.requestWithdrawal(user, { amountCents: 100_000, pixKeyType: 'CPF', pixKey: VALID_CPF });
+    expect(w).toMatchObject({ status: 'requested', amountCents: 100_000 });
+    expect(await real(user)).toBe(200_000);
+  });
+
   it('the client can cancel a withdrawal until it is sent to the bank', async () => {
     const user = await newUser(10_000);
     const other = await newUser(0);

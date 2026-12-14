@@ -163,6 +163,10 @@ describe('crypto withdrawals', () => {
     ).rejects.toMatchObject({
       statusCode: 400,
     });
+    // At most US$ 1.000 per withdrawal, as with Pix.
+    await expect(svc.requestWithdrawal(user, { amountCents: 100_001, method: 'crypto', cryptoAddress: ADDRESS })).rejects.toMatchObject({
+      statusCode: 400,
+    });
     const w = await svc.requestWithdrawal(user, { amountCents: 5000, method: 'crypto', cryptoAddress: ADDRESS });
     expect(w).toMatchObject({
       method: 'crypto',

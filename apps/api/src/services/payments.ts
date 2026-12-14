@@ -51,6 +51,8 @@ export interface PaymentLimits {
   depositMaxCents: number;
   /** USD cents (taken from the balance). */
   withdrawMinCents: number;
+  /** USD cents: the most one withdrawal may take (Pix or crypto). */
+  withdrawMaxCents: number;
   /** Pending (unpaid) Pix charges a user may have at once. */
   maxPendingDeposits: number;
   /** Withdrawals waiting for review or the bank. */
@@ -62,6 +64,7 @@ export const DEFAULT_PAYMENT_LIMITS: PaymentLimits = {
   depositMinUsdCents: 2_000,
   depositMaxCents: 5_000_000,
   withdrawMinCents: 500,
+  withdrawMaxCents: 100_000,
   maxPendingDeposits: 3,
   maxOpenWithdrawals: 3,
 };
@@ -445,6 +448,9 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
     return toDeposit((await depositById(pool, id))!);
   }
 
+  const withdrawTooBig = () =>
+    new AppError(400, ErrorCode.ValidationFailed, `amountCents: o saque máximo é ${fmtUsd(limits.withdrawMaxCents)} por vez.`);
+
   /** A crypto withdrawal: always reviewed by an admin, sent in USDT 1:1 with the dollars after the fee. */
   async function requestCryptoWithdrawal(userId: string, amountCents: number, rawAddress: string): Promise<WithdrawalView> {
     if (!cryptoWithdrawals) throw cryptoDisabled();
@@ -452,6 +458,7 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
     if (amountCents < limits.withdrawMinCents) {
       throw new AppError(400, ErrorCode.ValidationFailed, `amountCents: o saque mínimo é ${fmtUsd(limits.withdrawMinCents)}.`);
     }
+    if (amountCents > limits.withdrawMaxCents) throw withdrawTooBig();
     const address = rawAddress.trim();
     if (!isValidTronAddress(address)) {
       throw new AppError(400, ErrorCode.ValidationFailed, 'cryptoAddress: endereço USDT (TRC20) inválido.');
@@ -507,6 +514,7 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
         depositMinUsdCents: limits.depositMinUsdCents,
         depositMaxCents: limits.depositMaxCents,
         withdrawMinCents: limits.withdrawMinCents,
+        withdrawMaxCents: limits.withdrawMaxCents,
         withdrawFeePct: feePct,
         instantWithdrawFeePct: instantFeePct,
         depositRate: quote?.depositRate ?? null,
@@ -631,6 +639,7 @@ export function createPaymentService(deps: PaymentServiceDeps): PaymentService {
       if (input.amountCents < limits.withdrawMinCents) {
         throw new AppError(400, ErrorCode.ValidationFailed, `amountCents: o saque mínimo é ${fmtUsd(limits.withdrawMinCents)}.`);
       }
+      if (input.amountCents > limits.withdrawMaxCents) throw withdrawTooBig();
       if (!input.pixKeyType || !input.pixKey) throw new AppError(400, ErrorCode.ValidationFailed, 'pixKey: informe a chave Pix.');
       const pixKeyType = input.pixKeyType;
       const speed: WithdrawalSpeed = input.speed ?? 'standard';

@@ -157,6 +157,8 @@ export interface PaymentsInfo {
   depositMaxCents: number;
   /** USD cents. */
   withdrawMinCents: number;
+  /** USD cents: the most one withdrawal may take. */
+  withdrawMaxCents: number;
   /** Broker fee on a standard withdrawal (admin review, up to 3 business days), in percent of the amount asked. */
   withdrawFeePct: number;
   /** Broker fee on an instant withdrawal (sent right away); null when instant withdrawals are off. */

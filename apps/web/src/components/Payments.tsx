@@ -679,6 +679,7 @@ export function WithdrawDialog({ open, onClose }: { open: boolean; onClose(): vo
     e.preventDefault();
     if (!info || cents === null) return;
     if (cents < info.withdrawMinCents) return setError(`O saque mínimo é ${formatMoney(info.withdrawMinCents)}.`);
+    if (cents > info.withdrawMaxCents) return setError(`O saque máximo é ${formatMoney(info.withdrawMaxCents)} por vez.`);
     if (realBalance !== null && cents > realBalance) return setError('Valor maior que o saldo da conta real.');
     setBusy(true);
     setError(null);
@@ -751,10 +752,10 @@ export function WithdrawDialog({ open, onClose }: { open: boolean; onClose(): vo
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               className="flex-1"
-              hint={`Mínimo ${formatMoney(info.withdrawMinCents)}.`}
+              hint={`Mínimo ${formatMoney(info.withdrawMinCents)}. Máximo ${formatMoney(info.withdrawMaxCents)} por vez.`}
             />
             {realBalance !== null && realBalance > 0 && (
-              <Button variant="secondary" className="mb-6" onClick={() => setAmount(centsToText(realBalance))}>
+              <Button variant="secondary" className="mb-6" onClick={() => setAmount(centsToText(Math.min(realBalance, info.withdrawMaxCents)))}>
                 Tudo
               </Button>
             )}
