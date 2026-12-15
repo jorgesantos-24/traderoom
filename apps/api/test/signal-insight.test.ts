@@ -126,7 +126,7 @@ describe('texts', () => {
       },
     );
     expect(txt).toBe(
-      ['📊 <b>ANÁLISE DO ATIVO</b>', '🧭 Indicadores: ⚖️ <b>DIVIDIDOS</b>', '', '🟢 RSI 74 sobrecomprado', '🔴 MACD ainda subindo', '', '📍 Subiu &lt;muito&gt;', '💡 Siga o gerenciamento: mesmo valor de entrada, sem aumentar a mão.'].join('\n'),
+      ['📊 <b>ANÁLISE DO ATIVO</b>', '🧭 Indicadores: ⚖️ <b>DIVIDIDOS</b>', '', '🟢 RSI 74 sobrecomprado', '🔴 MACD ainda subindo', '', '📍 Subiu &lt;muito&gt;'].join('\n'),
     );
   });
 

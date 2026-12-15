@@ -113,7 +113,8 @@ describe('schedule and texts', () => {
     expect(txt).toContain('VENDA');
     expect(txt).toContain('1ª Proteção às: 18:55');
     expect(txt).toContain('2ª Proteção às: 19:00');
-    expect(txt).toContain('href="https://x.test/register"');
+    expect(txt).not.toContain('href=');
+    expect(txt).not.toContain('Cadastre-se');
   });
 
   it('reports the real hit rate', () => {

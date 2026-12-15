@@ -231,8 +231,9 @@ export interface Links {
 
 const ORDINAL = ['1ª', '2ª', '3ª'];
 
-function footer(links: Links): string {
-  return `🔗 <a href="${escapeHtml(links.signupUrl)}">Cadastre-se na corretora!</a>`;
+/** No sign-up link in any message (user's choice, 2026-12-15); `links` stays in the signatures for a later footer. */
+function footer(_links: Links): string[] {
+  return [];
 }
 
 export function reminderText(sessionName: string): string {
@@ -372,7 +373,7 @@ export function signalText(s: { display: string; direction: Direction; entryAt: 
   } else {
     lines.push('', 'Obs: entrar 1s antes do horário acima.');
   }
-  lines.push('', footer(links));
+  lines.push(...footer(links));
   return lines.join('\n');
 }
 
@@ -396,7 +397,6 @@ export function analysisText(
     ...(strong.length ? strong.map((i) => `${MARK[i.mark]} ${escapeHtml(i.short)}`) : ['⚪ Mercado calmo, sem sinais fortes']),
     '',
     `📍 ${escapeHtml(a.shortReason)}`,
-    '💡 Siga o gerenciamento: mesmo valor de entrada, sem aumentar a mão.',
   ].join('\n');
 }
 
@@ -494,8 +494,7 @@ function summary(head: string, rows: ReadonlyArray<ReportRow>, links: Links): st
     `❌ Loss: <b>${losses}</b>`,
     `📊 Total de operações: <b>${rows.length}</b>`,
     `🎯 Taxa de acerto: <b>${decided ? Math.round((wins / decided) * 100) : 0}%</b>`,
-    '',
-    footer(links),
+    ...footer(links),
   );
   return lines.join('\n');
 }

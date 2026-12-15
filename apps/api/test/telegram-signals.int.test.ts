@@ -303,7 +303,7 @@ describe('TelegramSignals', () => {
     expect(analyses).toHaveLength(2);
     for (const p of posted) expect(sent[sent.indexOf(p) + 1]).toMatch(/^📊 <b>ANÁLISE DO ATIVO<\/b>\n🧭 Indicadores: /);
     expect(analyses.every((m) => /📍 .*[\d,]+% em 15 min/.test(m) && m.includes('🔴 Volume forte (3,0x)'))).toBe(true);
-    expect(analyses.every((m) => /🧭 Indicadores: (✅ <b>A FAVOR|🟡 <b>EQUILIBRADOS|⚖️ <b>DIVIDIDOS)<\/b>/.test(m) && !m.includes('Risco') && m.endsWith('sem aumentar a mão.'))).toBe(true);
+    expect(analyses.every((m) => /🧭 Indicadores: (✅ <b>A FAVOR|🟡 <b>EQUILIBRADOS|⚖️ <b>DIVIDIDOS)<\/b>/.test(m) && !m.includes('Risco') && !m.includes('gerenciamento'))).toBe(true);
     expect(klineCalls.every((k) => k.symbol === SYMBOL && k.interval === '1m' && k.limit === 120 && k.before! % 60_000 === 0)).toBe(true);
     const { rows: kept } = await pool.query<{ risk: string; insight: { items: unknown[]; metrics: { volumeRatio: number; stretch: number } } }>(
       "select risk, insight from telegram_signals where day = $1 and session like 'm1%' order by seq",
