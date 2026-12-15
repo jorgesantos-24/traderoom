@@ -115,7 +115,6 @@ describe('texts', () => {
 
   it('writes the short analysis: risk first, green then red, no neutral ones, the reason last', () => {
     const txt = analysisText(
-      { display: 'BTC/USD', direction: 'put', entryAt },
       {
         shortReason: 'Subiu <muito>',
         items: [
@@ -127,20 +126,19 @@ describe('texts', () => {
       },
     );
     expect(txt).toBe(
-      ['🔍 <b>BTC/USD</b> · 🔴 VENDA 14:05', '🎯 Risco: 🔴 <b>ARRISCADO</b>', '', '🟢 RSI 74 sobrecomprado', '🔴 MACD ainda subindo', '', '📍 Subiu &lt;muito&gt;'].join('\n'),
+      ['📊 <b>ANÁLISE DO ATIVO</b>', '🧭 Indicadores: ⚖️ <b>DIVIDIDOS</b>', '', '🟢 RSI 74 sobrecomprado', '🔴 MACD ainda subindo', '', '📍 Subiu &lt;muito&gt;', '💡 Siga o gerenciamento: mesmo valor de entrada, sem aumentar a mão.'].join('\n'),
     );
   });
 
   it('says the market is calm when nothing is for or against, and shows each risk level', () => {
-    const d = { display: 'BTC/USD', direction: 'call' as const, entryAt };
-    const calm = analysisText(d, { shortReason: 'x', items: [{ mark: 'neutro', short: 'Volume na média' }], risk: 'arriscado' });
+    const calm = analysisText({ shortReason: 'x', items: [{ mark: 'neutro', short: 'Volume na média' }], risk: 'arriscado' });
     expect(calm).toContain('⚪ Mercado calmo, sem sinais fortes');
     expect(calm).not.toContain('Volume na média');
-    expect(calm).toContain('🟢 COMPRA 14:05');
+    expect(calm).not.toContain('BTC');
     const a = { shortReason: 'x', items: [] };
-    expect(analysisText(d, { ...a, risk: 'bom' })).toContain('🎯 Risco: 🟢 <b>BOM</b>');
-    expect(analysisText(d, { ...a, risk: 'moderado' })).toContain('🎯 Risco: 🟡 <b>MODERADO</b>');
-    expect(analysisText(d, { ...a, risk: 'arriscado' })).toContain('🎯 Risco: 🔴 <b>ARRISCADO</b>');
+    expect(analysisText({ ...a, risk: 'bom' })).toContain('🧭 Indicadores: ✅ <b>A FAVOR</b>');
+    expect(analysisText({ ...a, risk: 'moderado' })).toContain('🧭 Indicadores: 🟡 <b>EQUILIBRADOS</b>');
+    expect(analysisText({ ...a, risk: 'arriscado' })).toContain('🧭 Indicadores: ⚖️ <b>DIVIDIDOS</b>');
   });
 
   it('leaves the signal itself as it always was', () => {

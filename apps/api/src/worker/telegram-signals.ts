@@ -338,7 +338,7 @@ export class TelegramSignals {
       return;
     }
     await this.deps.pool.query('update telegram_signals set message_id = $2 where id = $1', [id, messageId]);
-    if (insight) await this.send('analysis', analysisText({ display, direction: pick.direction, entryAt }, insight));
+    if (insight) await this.send('analysis', analysisText(insight));
     this.deps.log.info({ room: this.opts.room, day, session, seq, display, direction: pick.direction, strength: pick.strength, confirmed: pick.confirmed }, 'telegram signal posted');
   }
 

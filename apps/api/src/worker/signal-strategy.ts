@@ -377,24 +377,26 @@ export function signalText(s: { display: string; direction: Direction; entryAt: 
 }
 
 const MARK = { favor: '🟢', contra: '🔴', neutro: '⚪' } as const;
-const RISK = { bom: '🟢 <b>BOM</b>', moderado: '🟡 <b>MODERADO</b>', arriscado: '🔴 <b>ARRISCADO</b>' } as const;
+/** What the group sees for each risk level: what the indicators say, not a chance of winning (the label did not
+ * predict wins in the 08–15/12 check). */
+const RISK = { bom: '✅ <b>A FAVOR</b>', moderado: '🟡 <b>EQUILIBRADOS</b>', arriscado: '⚖️ <b>DIVIDIDOS</b>' } as const;
 
 /**
- * Second message of a VIP M1 entry, right after the signal, short enough to read before entering: the risk first,
+ * Second message of a VIP M1 entry, right after the signal, short enough to read before entering: a title, the risk (no asset/time line: the signal above has it),
  * then only the confluences for (green) and against (red), and the reason in one line. Neutral ones stay out.
  */
 export function analysisText(
-  s: { display: string; direction: Direction; entryAt: number },
   a: { shortReason: string; items: ReadonlyArray<{ mark: 'favor' | 'contra' | 'neutro'; short: string }>; risk: 'bom' | 'moderado' | 'arriscado' },
 ): string {
   const strong = [...a.items.filter((i) => i.mark === 'favor'), ...a.items.filter((i) => i.mark === 'contra')];
   return [
-    `🔍 <b>${escapeHtml(s.display)}</b> · ${s.direction === 'call' ? '🟢 COMPRA' : '🔴 VENDA'} ${brtHHMM(s.entryAt)}`,
-    `🎯 Risco: ${RISK[a.risk]}`,
+    '📊 <b>ANÁLISE DO ATIVO</b>',
+    `🧭 Indicadores: ${RISK[a.risk]}`,
     '',
     ...(strong.length ? strong.map((i) => `${MARK[i.mark]} ${escapeHtml(i.short)}`) : ['⚪ Mercado calmo, sem sinais fortes']),
     '',
     `📍 ${escapeHtml(a.shortReason)}`,
+    '💡 Siga o gerenciamento: mesmo valor de entrada, sem aumentar a mão.',
   ].join('\n');
 }
 

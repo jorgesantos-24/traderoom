@@ -283,7 +283,7 @@ describe('TelegramSignals', () => {
     // Before insightsFrom the signals go out alone.
     await run(start, start + 2 * 60 * 60_000);
     expect(sent.filter((m) => m.includes('OPERAÇÃO CONFIRMADA'))).toHaveLength(2);
-    expect(sent.filter((m) => m.startsWith('🔍'))).toEqual([]);
+    expect(sent.filter((m) => m.startsWith('📊 <b>ANÁLISE DO ATIVO</b>\n🧭'))).toEqual([]);
     expect(klineCalls).toEqual([]);
     await clean();
     sent.length = 0;
@@ -299,11 +299,11 @@ describe('TelegramSignals', () => {
     expect(posted[0]).toContain('Entrada às: <b>14:05');
     // Right after each signal, unchanged, its analysis: reason, confluences (volume from Binance, closed minutes only) and risk.
     expect(posted.every((m) => !m.includes('🔍') && !m.includes('Risco:'))).toBe(true);
-    const analyses = sent.filter((m) => m.startsWith('🔍'));
+    const analyses = sent.filter((m) => m.startsWith('📊 <b>ANÁLISE DO ATIVO</b>\n🧭'));
     expect(analyses).toHaveLength(2);
-    for (const p of posted) expect(sent[sent.indexOf(p) + 1]).toMatch(/^🔍 <b>ZZSIG\/USD<\/b> · 🔴 VENDA \d\d:\d\d\n🎯 Risco: /);
+    for (const p of posted) expect(sent[sent.indexOf(p) + 1]).toMatch(/^📊 <b>ANÁLISE DO ATIVO<\/b>\n🧭 Indicadores: /);
     expect(analyses.every((m) => /📍 .*[\d,]+% em 15 min/.test(m) && m.includes('🔴 Volume forte (3,0x)'))).toBe(true);
-    expect(analyses.every((m) => /🎯 Risco: (🟢 <b>BOM|🟡 <b>MODERADO|🔴 <b>ARRISCADO)<\/b>/.test(m))).toBe(true);
+    expect(analyses.every((m) => /🧭 Indicadores: (✅ <b>A FAVOR|🟡 <b>EQUILIBRADOS|⚖️ <b>DIVIDIDOS)<\/b>/.test(m) && !m.includes('Risco') && m.endsWith('sem aumentar a mão.'))).toBe(true);
     expect(klineCalls.every((k) => k.symbol === SYMBOL && k.interval === '1m' && k.limit === 120 && k.before! % 60_000 === 0)).toBe(true);
     const { rows: kept } = await pool.query<{ risk: string; insight: { items: unknown[]; metrics: { volumeRatio: number; stretch: number } } }>(
       "select risk, insight from telegram_signals where day = $1 and session like 'm1%' order by seq",
