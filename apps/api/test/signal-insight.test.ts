@@ -72,11 +72,22 @@ describe('analyzeEntry', () => {
     const flat = Array(115).fill(10);
     const surge = analyzeEntry('put', bars(closes(120, 0.0004, 0.0015)), [...flat, 30, 30, 30, 30, 30])!;
     expect(by(surge, 'volume')).toMatchObject({ mark: 'contra', text: 'Volume 3,0x acima da média: força real no movimento' });
-    expect(by(surge, 'trend')).toMatchObject({ mark: 'contra', text: 'Tendência antes do movimento (EMA 50) de alta: a entrada vai contra' });
-    const fade = analyzeEntry('put', bars(closes(120, -0.0006, 0.0015)), [...flat, 5, 5, 5, 5, 5])!;
+    expect(by(surge, 'trend')).toMatchObject({ mark: 'contra', text: 'Tendência de alta no gráfico (EMA 50): a entrada vai contra', short: 'Contra a tendência de alta' });
+    // A steady fall with a small bounce that stays under the EMA 50: the chart still shows a downtrend.
+    const fade = analyzeEntry('put', bars(closes(120, -0.0012, 0.0004)), [...flat, 5, 5, 5, 5, 5])!;
     expect(by(fade, 'volume')).toMatchObject({ mark: 'favor', text: 'Volume caindo (0,5x da média): movimento perdendo força' });
-    expect(by(fade, 'trend')).toMatchObject({ mark: 'favor', text: 'Tendência antes do movimento (EMA 50) de baixa: a entrada segue a tendência' });
+    expect(by(fade, 'trend')).toMatchObject({ mark: 'favor', text: 'Tendência de baixa no gráfico (EMA 50): a entrada segue a tendência', short: 'A favor da tendência' });
     expect(fade.favor - fade.contra).toBeGreaterThan(surge.favor - surge.contra);
+  });
+
+  it('reads the trend at the entry, not before the move (SOL sell of 15/12 21:34)', () => {
+    // A fall, a flat bottom, then a 15-minute rally that lifts the price above a rising EMA 50. Before the rally the
+    // EMA was still falling; the old reading called this sell "a favor da tendência".
+    const c: number[] = [];
+    for (let i = 0; i < 120; i++) c.push(i < 40 ? 100 - i * 0.05 : i < 105 ? 98 + (i % 2) * 0.01 : 98 + (i - 104) * 0.08);
+    const a = analyzeEntry('put', bars(c))!;
+    expect(by(a, 'trend')).toMatchObject({ mark: 'contra', short: 'Contra a tendência de alta' });
+    expect(a.metrics.ema50Gap).toBeGreaterThan(0);
   });
 
   it('mirrors for a buy, and gives up where the picker does', () => {

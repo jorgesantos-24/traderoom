@@ -247,15 +247,20 @@ export function analyzeEntry(direction: Direction, bars: readonly Bar[], volumes
     }
   }
 
-  // Trend before the stretch: slope of EMA 50 over the 10 candles before the last 15 minutes (with them in, it would
-  // only repeat the move the entry fades); flat under a quarter of the average range.
-  if (closes.length >= 80) {
-    const e50 = ema(closes.slice(0, -15), 50);
+  // Trend as the chart shows it at the entry: EMA 50 of every candle, its slope over the last 10 and which side of it
+  // the price is. Up only when it rises with the price above it, down mirrored; anything else (flat under a quarter
+  // of the average range, or price and slope disagreeing) is sideways. It used to leave the last 15 minutes out,
+  // and then a sell after a rally could read "a favor da tendência" while the chart plainly showed an uptrend.
+  if (closes.length >= 60) {
+    const e50 = ema(closes, 50);
     const slope = e50.at(-1)! - e50.at(-11)!;
+    const line = e50.at(-1)!;
     metrics.ema50Slope = slope;
-    if (Math.abs(slope) < 0.25 * range) add('trend', 'neutro', 'Tendência antes do movimento (EMA 50): lateral');
-    else if (slope < 0 === sell) add('trend', 'favor', `Tendência antes do movimento (EMA 50) de ${slope < 0 ? 'baixa' : 'alta'}: a entrada segue a tendência`, 'A favor da tendência');
-    else add('trend', 'contra', `Tendência antes do movimento (EMA 50) de ${slope < 0 ? 'baixa' : 'alta'}: a entrada vai contra`, `Tendência de ${slope < 0 ? 'baixa' : 'alta'} antes`);
+    metrics.ema50Gap = last.c - line;
+    const dir = Math.abs(slope) < 0.25 * range ? null : slope > 0 && last.c > line ? 'alta' : slope < 0 && last.c < line ? 'baixa' : null;
+    if (!dir) add('trend', 'neutro', 'Tendência no gráfico (EMA 50): lateral');
+    else if ((dir === 'baixa') === sell) add('trend', 'favor', `Tendência de ${dir} no gráfico (EMA 50): a entrada segue a tendência`, 'A favor da tendência');
+    else add('trend', 'contra', `Tendência de ${dir} no gráfico (EMA 50): a entrada vai contra`, `Contra a tendência de ${dir}`);
   }
 
   // Order blocks: sitting in one of the entry's side helps; in one of the other side hurts.
